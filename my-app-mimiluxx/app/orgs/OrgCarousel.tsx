@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { LOADING_TIMEOUT_MS } from "@/components/loading/loadingConfig";
 
 export type OrgCard = { id: string; name: string; slug: string };
 
@@ -17,6 +18,11 @@ export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
   const slots = useRef<(HTMLDivElement | null)[]>([]);
   const raf = useRef(0);
   const [active, setActive] = useState(Math.min(1, orgs.length - 1));
+  // Mirror of `active` for the resize / keyboard handlers, so they don't have to be re-bound
+  // (and the carousel re-centred) every time the centred card changes.
+  const activeRef = useRef(Math.min(1, orgs.length - 1));
+  // Slug of the organization being opened, so the card can show it's working.
+  const [opening, setOpening] = useState<string | null>(null);
 
   const update = useCallback(() => {
     const el = track.current;
@@ -35,6 +41,7 @@ export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
         best = i;
       }
     });
+    activeRef.current = best;
     setActive(best);
   }, []);
 
@@ -52,12 +59,12 @@ export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
     goTo(Math.min(1, orgs.length - 1), "instant");
     update();
     const onResize = () => {
-      goTo(active, "instant");
+      goTo(activeRef.current, "instant");
       update();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight") goTo(active + 1);
-      if (e.key === "ArrowLeft") goTo(active - 1);
+      if (e.key === "ArrowRight") goTo(activeRef.current + 1);
+      if (e.key === "ArrowLeft") goTo(activeRef.current - 1);
     };
     window.addEventListener("resize", onResize);
     window.addEventListener("keydown", onKey);
@@ -66,7 +73,15 @@ export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
       window.removeEventListener("keydown", onKey);
       cancelAnimationFrame(raf.current);
     };
-  }, [active, goTo, update, orgs.length]);
+  }, [goTo, update, orgs.length]);
+
+  // If the page is still here after the loading timeout (or the person came back via the
+  // browser's back button), stop showing "Opening…".
+  useEffect(() => {
+    if (!opening) return;
+    const id = window.setTimeout(() => setOpening(null), LOADING_TIMEOUT_MS);
+    return () => window.clearTimeout(id);
+  }, [opening]);
 
   return (
     <main className="org-carousel relative mt-[clamp(0.5rem,3vh,2.5rem)]">
@@ -100,10 +115,33 @@ export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
               style={{ ["--i" as string]: i }}
             >
               {/* Opens the organization hub (overview, tasks, members, committees, settings). */}
-              <Link href={`/orgs/${org.slug}`} className="org-card" aria-label={org.name}>
+              <Link
+                href={`/orgs/${org.slug}`}
+                className="org-card"
+                aria-label={org.name}
+                aria-busy={opening === org.slug || undefined}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  // Already opening one: ignore extra clicks instead of queuing navigations.
+                  if (opening) {
+                    e.preventDefault();
+                    return;
+                  }
+                  setOpening(org.slug);
+                }}
+              >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className="org-card__art" src={FALLBACK_ART} alt="" />
                 <span className="org-card__name">{org.name}</span>
+                {opening === org.slug && (
+                  <span
+                    role="status"
+                    className="absolute inset-0 z-10 flex flex-col rounded-[inherit] items-center justify-center gap-3 bg-black/55 text-white"
+                  >
+                    <span className="size-[12%] min-h-8 min-w-8 animate-spin rounded-full border-[5px] border-white/30 border-t-white motion-reduce:animate-none" />
+                    <span className="text-[calc(var(--card-w)*0.045)] font-bold">Opening…</span>
+                  </span>
+                )}
               </Link>
             </div>
           ))}
