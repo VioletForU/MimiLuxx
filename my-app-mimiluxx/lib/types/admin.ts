@@ -16,6 +16,8 @@ export type AdminCommittee = {
   organization_id: string;
   name: string;
   created_at: string;
+  /** Added by 015_org_hub.sql; absent on committees loaded before it was run. */
+  description?: string | null;
 };
 
 export type AdminOrg = {

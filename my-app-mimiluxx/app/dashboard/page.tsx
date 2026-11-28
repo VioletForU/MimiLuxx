@@ -108,7 +108,7 @@ async function TasksContent({ userId }: { userId: string }) {
             {quickOrgs.map((org) => (
               <Link
                 key={org.id}
-                href={`/orgs/${org.slug}/folders`}
+                href={`/orgs/${org.slug}`}
                 aria-label={org.name}
                 className="group relative flex h-[138px] flex-col justify-between overflow-hidden rounded-[18px] bg-[#C2C5C8] shadow-xs transition duration-200 hover:-translate-y-[3px] hover:shadow-[0_10px_20px_-4px_rgba(0,0,0,0.18)]"
               >

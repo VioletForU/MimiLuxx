@@ -16,7 +16,8 @@ export default function PageFrame({
 }: {
   active?: SidebarKey;
   eyebrow?: string;
-  title: string;
+  /** Leave out to render your own page header (the organization hub does). */
+  title?: string;
   subtitle?: string;
   backHref?: string;
   backLabel?: string;
@@ -61,10 +62,12 @@ export default function PageFrame({
             {eyebrow && (
               <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#E5252A]">{eyebrow}</p>
             )}
-            <h1 className="mt-1 text-[34px] font-black leading-tight tracking-tight text-[#111111]">{title}</h1>
+            {title && (
+              <h1 className="mt-1 text-[34px] font-black leading-tight tracking-tight text-[#111111]">{title}</h1>
+            )}
             {subtitle && <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-[#7A7F87]">{subtitle}</p>}
 
-            <div className="mt-8">{children}</div>
+            <div className={title ? "mt-8" : undefined}>{children}</div>
           </main>
         </div>
       </div>

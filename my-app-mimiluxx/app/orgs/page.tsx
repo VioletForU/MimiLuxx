@@ -22,13 +22,13 @@ export default async function OrgsPage() {
     .select("id, name, slug")
     .order("name", { ascending: true });
 
-  // Organizations this person is president of (empty until 008_org_members.sql is run).
-  const { data: presidentOf } = await supabase
+  // Organizations this person runs: president or adviser (coordinator). Empty until 008_org_members.sql is run.
+  const { data: managerOf } = await supabase
     .from("organization_members")
     .select("organization_id")
     .eq("user_id", user.id)
-    .eq("role", "President");
-  const managedIds = new Set((presidentOf ?? []).map((m) => m.organization_id as string));
+    .in("role", ["President", "Adviser"]);
+  const managedIds = new Set((managerOf ?? []).map((m) => m.organization_id as string));
   const managed = (data ?? []).filter((o) => managedIds.has(o.id));
 
   return (
@@ -57,7 +57,7 @@ export default async function OrgsPage() {
           {managed.map((o) => (
             <Link
               key={o.id}
-              href={`/orgs/${o.slug}/manage`}
+              href={`/orgs/${o.slug}/members`}
               className="rounded-full bg-neutral-900 px-3.5 py-1.5 font-semibold text-white transition hover:bg-black"
             >
               {o.name}

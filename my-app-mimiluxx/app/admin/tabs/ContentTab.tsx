@@ -284,7 +284,7 @@ export default function ContentTab({
                   >
                     Set president
                   </button>
-                  <Link href={`/orgs/${org.slug}/manage`} className="text-sm font-semibold underline underline-offset-4">
+                  <Link href={`/orgs/${org.slug}/members`} className="text-sm font-semibold underline underline-offset-4">
                     Manage members
                   </Link>
                 </div>
