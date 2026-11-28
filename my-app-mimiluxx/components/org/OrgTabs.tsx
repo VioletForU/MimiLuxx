@@ -1,0 +1,46 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+type Tab = { href: string; label: string; match: (path: string) => boolean };
+
+/** Sub-navigation for one organization. The active tab is underlined in the org's accent colour. */
+export default function OrgTabs({ slug, canManage }: { slug: string; canManage: boolean }) {
+  const pathname = usePathname();
+  const base = `/orgs/${slug}`;
+
+  const tabs: Tab[] = [
+    { href: base, label: "Overview", match: (p) => p === base },
+    { href: `${base}/tasks`, label: "Tasks", match: (p) => p.startsWith(`${base}/tasks`) },
+    { href: `${base}/members`, label: "Members", match: (p) => p.startsWith(`${base}/members`) },
+    { href: `${base}/committees`, label: "Committees", match: (p) => p.startsWith(`${base}/committees`) },
+    { href: `${base}/folders`, label: "Folders", match: (p) => p.startsWith(`${base}/folders`) },
+  ];
+  if (canManage) tabs.push({ href: `${base}/settings`, label: "Settings", match: (p) => p.startsWith(`${base}/settings`) });
+
+  return (
+    <nav aria-label="Organization sections" className="no-scrollbar -mx-1 mt-6 overflow-x-auto border-b border-neutral-200">
+      <ul className="flex min-w-max gap-1 px-1">
+        {tabs.map((t) => {
+          const active = t.match(pathname);
+          return (
+            <li key={t.href}>
+              <Link
+                href={t.href}
+                aria-current={active ? "page" : undefined}
+                className={`block px-4 py-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--org-accent)] ${
+                  active
+                    ? "text-[#111111] shadow-[inset_0_-3px_0_var(--org-accent)]"
+                    : "text-neutral-500 hover:text-[#111111]"
+                }`}
+              >
+                {t.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

@@ -3,7 +3,7 @@ import PageFrame from "@/components/app_navigation/PageFrame";
 import FolderCard from "@/components/folders/FolderCard";
 import FolderSearch from "@/components/folders/FolderSearch";
 import { loadOrgContext } from "@/lib/orgFolders";
-import { canOpenCommittee } from "@/lib/orgAccess";
+import { canOpenCommittee, isOrgManager } from "@/lib/orgAccess";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -14,7 +14,7 @@ export default async function OrgFoldersPage({ params }: Params) {
   const { slug } = await params;
   const { org, access, committees, members, loadError } = await loadOrgContext(slug);
 
-  const canManage = access.isAdmin || access.role === "President";
+  const canManage = isOrgManager(access);
 
   return (
     <PageFrame
@@ -22,6 +22,8 @@ export default async function OrgFoldersPage({ params }: Params) {
       eyebrow="Organization"
       title={org.name}
       subtitle="Open a committee to see its members' folders. Locked committees are ones you aren't part of."
+      backHref={`/orgs/${org.slug}`}
+      backLabel={`Back to ${org.name}`}
     >
       <div className="mb-6">
         <FolderSearch orgSlug={org.slug} placeholder={`Search in ${org.name}`} />
@@ -30,10 +32,10 @@ export default async function OrgFoldersPage({ params }: Params) {
       {canManage && (
         <div className="mb-6">
           <Link
-            href={`/orgs/${org.slug}/manage`}
+            href={`/orgs/${org.slug}/committees`}
             className="text-sm font-semibold underline underline-offset-4 hover:text-[#E5252A]"
           >
-            Manage committees and members
+            Manage committees
           </Link>
         </div>
       )}
@@ -46,7 +48,7 @@ export default async function OrgFoldersPage({ params }: Params) {
 
       {committees.length === 0 ? (
         <p className="rounded-2xl bg-[#F6F6F6] px-5 py-6 text-sm text-[#6b6b6b]">
-          No committees yet.{canManage ? " Create the first one from the manage page." : " The president will add them."}
+          No committees yet.{canManage ? " Create the first one on the Committees tab." : " The president will add them."}
         </p>
       ) : (
         <div className="grid grid-cols-2 gap-5 md:grid-cols-3 xl:grid-cols-4">

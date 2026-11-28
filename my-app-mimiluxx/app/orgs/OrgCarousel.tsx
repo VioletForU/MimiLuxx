@@ -99,8 +99,8 @@ export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
               className="carousel-slot"
               style={{ ["--i" as string]: i }}
             >
-              {/* Cards open the task page for now: tasks are not scoped to an org yet. */}
-              <Link href="/tasks" className="org-card" aria-label={org.name}>
+              {/* Opens the organization hub (overview, tasks, members, committees, settings). */}
+              <Link href={`/orgs/${org.slug}`} className="org-card" aria-label={org.name}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className="org-card__art" src={FALLBACK_ART} alt="" />
                 <span className="org-card__name">{org.name}</span>

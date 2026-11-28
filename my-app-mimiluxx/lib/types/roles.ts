@@ -61,6 +61,20 @@ export const ORG_ASSIGNABLE_ROLES: UserRole[] = [
   "Member",
 ];
 
+/**
+ * Run an organization: edit its profile, manage every committee, invite and
+ * remove people and assign roles. An Adviser is the "Coordinator". Keep in sync
+ * with is_org_manager() in 015_org_hub.sql. (An app Admin can always do this too.)
+ */
+export const ORG_MANAGER_ROLES: UserRole[] = ["President", "Adviser"];
+
+/**
+ * Roles a shareable invite LINK can hand out. Narrower than ORG_ASSIGNABLE_ROLES
+ * on purpose: a link can be forwarded, so it never grants Adviser (full control).
+ * Keep in sync with the check on organization_invite_links.role in 015_org_hub.sql.
+ */
+export const INVITE_LINK_ROLES: UserRole[] = ["Vice President", "Secretary", "Committee Head", "Member"];
+
 /** Can create organizations. */
 export const ORG_CREATOR_ROLES: UserRole[] = ["Admin", "President", "Adviser"];
 
