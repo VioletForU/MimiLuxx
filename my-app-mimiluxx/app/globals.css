@@ -67,6 +67,16 @@
   animation: loader-fill 3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* Submission preview panel sliding in from the right edge (components/review). */
+@keyframes panel-in {
+  from { opacity: 0; transform: translateX(24px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.panel-in { animation: panel-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .panel-in { animation: none; }
+}
+
 /* -------------------------------------------------------------------------
    3. Scrollbars
    ------------------------------------------------------------------------- */
