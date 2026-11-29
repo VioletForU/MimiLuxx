@@ -98,7 +98,12 @@ export type OrgMember = {
   id: string;
   user_id: string;
   role: UserRole;
+  /** Their primary committee (the one they lead, else the first they joined). Derived by the database. */
   committee_id: string | null;
+  /** Every committee they belong to (016_multi_committee_task_scope.sql). */
+  committee_ids: string[];
+  /** The committees they lead. */
+  head_of: string[];
   full_name: string | null;
   username: string | null;
   email: string | null;

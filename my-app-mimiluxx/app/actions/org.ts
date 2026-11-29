@@ -9,10 +9,14 @@ import type { OrgActionResult } from "@/lib/types/admin";
 import type { InviteLinkResult } from "@/lib/types/orgHub";
 
 /**
- * Who may call what (checked here, and again by row-level security in 015_org_hub.sql):
+ * Who may call what (checked here, and again by row-level security in 015 and 016):
  *   President, Adviser (Coordinator), Admin ... everything below
  *   Committee Head ........................... updateCommittee, addCommitteeMember,
- *                                              removeCommitteeMember for THEIR committee
+ *                                              removeCommitteeMember for a committee THEY lead
+ *
+ * A member can belong to several committees and lead some of them. The committee_memberships
+ * table is the source of truth; organization_members.committee_id / role are derived from it
+ * by the database, so these actions only ever write to committee_memberships.
  * The President row is never touched here: only an Admin appoints or changes a president.
  */
 
@@ -46,16 +50,30 @@ async function checkCommittee(supabase: Supabase, organizationId: string, commit
   return committeeId;
 }
 
-/** A committee normally has one head: when someone is made head, the others go back to Member. */
-async function demoteOtherHeads(supabase: Supabase, organizationId: string, committeeId: string, keepMemberId: string) {
-  const { error } = await supabase
+async function memberRow(supabase: Supabase, organizationId: string, memberId: string) {
+  const { data } = await supabase
     .from("organization_members")
-    .update({ role: "Member" })
+    .select("id, user_id, role")
+    .eq("id", memberId)
     .eq("organization_id", organizationId)
-    .eq("committee_id", committeeId)
-    .eq("role", "Committee Head")
-    .neq("id", keepMemberId);
-  if (error) throw new Error(error.message);
+    .maybeSingle();
+  if (!data) throw new Error("That member could not be found.");
+  return data as { id: string; user_id: string; role: string };
+}
+
+/** Does this committee already have a head? (False if the memberships table isn't set up yet.) */
+async function committeeHasHead(supabase: Supabase, committeeId: string, exceptMemberId?: string) {
+  let q = supabase.from("committee_memberships").select("member_id").eq("committee_id", committeeId).eq("is_head", true);
+  if (exceptMemberId) q = q.neq("member_id", exceptMemberId);
+  const { data, error } = await q.limit(1);
+  return !error && (data?.length ?? 0) > 0;
+}
+
+/** The friendly version of "run 016" for when the memberships table is missing. */
+function membershipError(message: string) {
+  return /committee_memberships|schema cache/.test(message)
+    ? "Multiple committees aren't set up yet. Run supabase/migrations/016_multi_committee_task_scope.sql."
+    : message;
 }
 
 // ------------------------------------------------------------- committees --
@@ -124,16 +142,8 @@ export async function removeCommittee(organizationId: string, committeeId: strin
     const { supabase } = await requireOrgManager(organizationId);
     if (!UUID_RE.test(committeeId)) throw new Error("Invalid committee id");
 
-    // Deleting a committee leaves its people in the organization with no committee.
-    // A head without a committee would be an invalid state, so they go back to Member first.
-    const demote = await supabase
-      .from("organization_members")
-      .update({ role: "Member" })
-      .eq("organization_id", organizationId)
-      .eq("committee_id", committeeId)
-      .eq("role", "Committee Head");
-    if (demote.error) throw new Error(demote.error.message);
-
+    // Its memberships go with it, and the database turns anyone who led only this
+    // committee back into a plain Member (016_multi_committee_task_scope.sql).
     const { error } = await supabase
       .from("committees")
       .delete()
@@ -147,7 +157,10 @@ export async function removeCommittee(organizationId: string, committeeId: strin
   }
 }
 
-/** Make one member the head of a committee (or pass null to leave it without a head). Managers only. */
+/**
+ * Make one member the head of a committee (or pass null to leave it without a head).
+ * Managers only. Someone can lead several committees; each committee has one head.
+ */
 export async function setCommitteeHead(
   organizationId: string,
   committeeId: string,
@@ -159,38 +172,36 @@ export async function setCommitteeHead(
 
     if (memberId === null) {
       const { error } = await supabase
-        .from("organization_members")
-        .update({ role: "Member" })
-        .eq("organization_id", organizationId)
+        .from("committee_memberships")
+        .update({ is_head: false })
         .eq("committee_id", committeeId)
-        .eq("role", "Committee Head");
-      if (error) throw new Error(error.message);
+        .eq("is_head", true);
+      if (error) throw new Error(membershipError(error.message));
       refresh();
       return { ok: true, message: "Head removed. The committee has no head now." };
     }
 
     if (!UUID_RE.test(memberId)) throw new Error("Invalid member id");
-    const { data: target } = await supabase
-      .from("organization_members")
-      .select("id, role")
-      .eq("id", memberId)
-      .eq("organization_id", organizationId)
-      .maybeSingle();
-    if (!target) throw new Error("That member could not be found.");
+    const target = await memberRow(supabase, organizationId, memberId);
     if (target.role !== "Member" && target.role !== "Committee Head") {
       throw new Error("Only members can lead a committee. Change their organization role first.");
     }
 
-    const { data, error } = await supabase
-      .from("organization_members")
-      .update({ role: "Committee Head", committee_id: committeeId })
-      .eq("id", memberId)
-      .eq("organization_id", organizationId)
-      .select("id");
-    if (error) throw new Error(error.message);
-    if (!data || data.length === 0) throw new Error("That member can't be changed here.");
+    // One head per committee: step the current head down first, then promote.
+    const demote = await supabase
+      .from("committee_memberships")
+      .update({ is_head: false })
+      .eq("committee_id", committeeId)
+      .eq("is_head", true)
+      .neq("member_id", memberId);
+    if (demote.error) throw new Error(membershipError(demote.error.message));
 
-    await demoteOtherHeads(supabase, organizationId, committeeId, memberId);
+    // Adds them to the committee if they weren't in it yet.
+    const { error } = await supabase
+      .from("committee_memberships")
+      .upsert({ member_id: memberId, committee_id: committeeId, is_head: true }, { onConflict: "member_id,committee_id" });
+    if (error) throw new Error(membershipError(error.message));
+
     refresh();
     return { ok: true, message: "Committee head updated." };
   } catch (e) {
@@ -198,40 +209,26 @@ export async function setCommitteeHead(
   }
 }
 
-/** Put a member in a committee. A head may only take people who aren't in one yet. */
+/** Add a member to a committee. They can stay in their other committees. */
 export async function addCommitteeMember(
   organizationId: string,
   committeeId: string,
   memberId: string
 ): Promise<OrgActionResult> {
   try {
-    const { supabase, isManager } = await requireCommitteeEditor(organizationId, committeeId);
+    const { supabase } = await requireCommitteeEditor(organizationId, committeeId);
     if (!UUID_RE.test(memberId)) throw new Error("Invalid member id");
     await checkCommittee(supabase, organizationId, committeeId);
 
-    const { data: target } = await supabase
-      .from("organization_members")
-      .select("id, role, committee_id")
-      .eq("id", memberId)
-      .eq("organization_id", organizationId)
-      .maybeSingle();
-    if (!target) throw new Error("That member could not be found.");
+    const target = await memberRow(supabase, organizationId, memberId);
     if (target.role === "President") throw new Error("The President can only be changed by an Admin.");
-    if (target.role === "Committee Head") {
-      throw new Error("That person leads another committee. Remove them as head first.");
-    }
-    if (!isManager && (target.role !== "Member" || target.committee_id !== null)) {
-      throw new Error("You can only add members who aren't in a committee yet.");
-    }
 
-    const { data, error } = await supabase
-      .from("organization_members")
-      .update({ committee_id: committeeId })
-      .eq("id", memberId)
-      .eq("organization_id", organizationId)
-      .select("id");
-    if (error) throw new Error(error.message);
-    if (!data || data.length === 0) throw new Error("That member can't be changed here.");
+    const { error } = await supabase
+      .from("committee_memberships")
+      .insert({ member_id: memberId, committee_id: committeeId, is_head: false });
+    if (error) {
+      throw new Error(error.code === "23505" ? "That person is already in this committee." : membershipError(error.message));
+    }
     refresh();
     return { ok: true, message: "Member added to the committee." };
   } catch (e) {
@@ -239,7 +236,7 @@ export async function addCommitteeMember(
   }
 }
 
-/** Take a member out of a committee. Only a manager can take out the head. */
+/** Take a member out of ONE committee (their other committees are untouched). Only a manager can take out the head. */
 export async function removeCommitteeMember(
   organizationId: string,
   committeeId: string,
@@ -249,27 +246,112 @@ export async function removeCommitteeMember(
     const { supabase, isManager } = await requireCommitteeEditor(organizationId, committeeId);
     if (!UUID_RE.test(memberId)) throw new Error("Invalid member id");
 
-    const { data: target } = await supabase
-      .from("organization_members")
-      .select("id, role, committee_id")
-      .eq("id", memberId)
-      .eq("organization_id", organizationId)
+    const { data: link } = await supabase
+      .from("committee_memberships")
+      .select("is_head")
+      .eq("member_id", memberId)
+      .eq("committee_id", committeeId)
       .maybeSingle();
-    if (!target || target.committee_id !== committeeId) throw new Error("That person isn't in this committee.");
-    if (target.role === "Committee Head" && !isManager) {
-      throw new Error("Only the President or an Adviser can remove a committee head.");
-    }
+    if (!link) throw new Error("That person isn't in this committee.");
+    if (link.is_head && !isManager) throw new Error("Only the President or an Adviser can remove a committee head.");
 
     const { data, error } = await supabase
-      .from("organization_members")
-      .update(target.role === "Committee Head" ? { committee_id: null, role: "Member" } : { committee_id: null })
-      .eq("id", memberId)
-      .eq("organization_id", organizationId)
-      .select("id");
-    if (error) throw new Error(error.message);
+      .from("committee_memberships")
+      .delete()
+      .eq("member_id", memberId)
+      .eq("committee_id", committeeId)
+      .select("member_id");
+    if (error) throw new Error(membershipError(error.message));
     if (!data || data.length === 0) throw new Error("That member can't be changed here.");
     refresh();
     return { ok: true, message: "Member removed from the committee." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/**
+ * Set ALL the committees a member belongs to in one go, and which of them they lead.
+ * Managers only. Making someone head of a committee replaces its current head.
+ */
+export async function setMemberCommittees(
+  organizationId: string,
+  memberId: string,
+  items: { committeeId: string; isHead: boolean }[]
+): Promise<OrgActionResult> {
+  try {
+    const { supabase } = await requireOrgManager(organizationId);
+    if (!UUID_RE.test(memberId)) throw new Error("Invalid member id");
+
+    const wanted = new Map<string, boolean>();
+    for (const it of items) {
+      if (!UUID_RE.test(it.committeeId)) throw new Error("Invalid committee id");
+      wanted.set(it.committeeId, !!it.isHead);
+    }
+    const ids = Array.from(wanted.keys());
+
+    const target = await memberRow(supabase, organizationId, memberId);
+    if (target.role === "President") throw new Error("The President can only be changed by an Admin.");
+    if (Array.from(wanted.values()).some(Boolean) && target.role !== "Member" && target.role !== "Committee Head") {
+      throw new Error("Only members can lead a committee. Change their organization role first.");
+    }
+
+    if (ids.length > 0) {
+      const { data: found } = await supabase.from("committees").select("id").eq("organization_id", organizationId).in("id", ids);
+      if ((found?.length ?? 0) !== ids.length) throw new Error("One of those committees isn't part of this organization.");
+    }
+
+    const { data: current, error: currentError } = await supabase
+      .from("committee_memberships")
+      .select("committee_id, is_head")
+      .eq("member_id", memberId);
+    if (currentError) throw new Error(membershipError(currentError.message));
+
+    const have = new Map(
+      ((current ?? []) as { committee_id: string; is_head: boolean }[]).map((c) => [c.committee_id, c.is_head] as [string, boolean])
+    );
+    const toRemove = Array.from(have.keys()).filter((id) => !wanted.has(id));
+    const newHeadOf = ids.filter((id) => wanted.get(id) && !have.get(id));
+
+    if (toRemove.length > 0) {
+      const { error } = await supabase.from("committee_memberships").delete().eq("member_id", memberId).in("committee_id", toRemove);
+      if (error) throw new Error(membershipError(error.message));
+    }
+
+    // Step down anyone else heading a committee this person is about to lead (one head each).
+    if (newHeadOf.length > 0) {
+      const { error } = await supabase
+        .from("committee_memberships")
+        .update({ is_head: false })
+        .in("committee_id", newHeadOf)
+        .eq("is_head", true)
+        .neq("member_id", memberId);
+      if (error) throw new Error(membershipError(error.message));
+    }
+
+    // Step this person down where they should no longer lead (before promoting, so the one-head rule holds).
+    const stepDown = ids.filter((id) => have.get(id) && !wanted.get(id));
+    if (stepDown.length > 0) {
+      const { error } = await supabase
+        .from("committee_memberships")
+        .update({ is_head: false })
+        .eq("member_id", memberId)
+        .in("committee_id", stepDown);
+      if (error) throw new Error(membershipError(error.message));
+    }
+
+    if (ids.length > 0) {
+      const { error } = await supabase
+        .from("committee_memberships")
+        .upsert(
+          ids.map((committee_id) => ({ member_id: memberId, committee_id, is_head: wanted.get(committee_id) === true })),
+          { onConflict: "member_id,committee_id" }
+        );
+      if (error) throw new Error(membershipError(error.message));
+    }
+
+    refresh();
+    return { ok: true, message: "Committees updated." };
   } catch (e) {
     return fail(e);
   }
@@ -290,6 +372,9 @@ export async function inviteMember(
     if (!isAssignable(role)) throw new Error("That role can't be given by invite.");
     const committee = await checkCommittee(supabase, organizationId, committeeId);
     if (role === "Committee Head" && !committee) throw new Error("Choose which committee they will lead.");
+    if (role === "Committee Head" && committee && (await committeeHasHead(supabase, committee))) {
+      throw new Error("That committee already has a head. Remove the current head first, or invite them as a Member.");
+    }
 
     const admin = createAdminClient();
 
@@ -375,6 +460,9 @@ export async function createInviteLink(
     }
     const committee = await checkCommittee(supabase, organizationId, options.committeeId);
     if (options.role === "Committee Head" && !committee) throw new Error("Choose which committee they will lead.");
+    if (options.role === "Committee Head" && committee && (await committeeHasHead(supabase, committee))) {
+      throw new Error("That committee already has a head. Remove the current head first, or use the Member role.");
+    }
 
     const days = Math.floor(options.expiresInDays);
     if (!Number.isFinite(days) || days < 1 || days > 90) throw new Error("A link can last from 1 to 90 days.");
@@ -427,58 +515,44 @@ export async function revokeInviteLink(organizationId: string, linkId: string): 
   }
 }
 
-/** Change someone's organization role and/or committee. Managers only. */
+/**
+ * Change someone's organization role. Managers only. "Committee Head" isn't a role you
+ * hand out here: it follows from leading a committee (see setCommitteeHead).
+ */
 export async function updateMember(
   organizationId: string,
   memberId: string,
-  changes: { role?: UserRole; committeeId?: string | null }
+  changes: { role: UserRole }
 ): Promise<OrgActionResult> {
   try {
     const { supabase, user } = await requireOrgManager(organizationId);
     if (!UUID_RE.test(memberId)) throw new Error("Invalid member id");
 
-    const { data: target } = await supabase
-      .from("organization_members")
-      .select("id, user_id, role, committee_id")
-      .eq("id", memberId)
-      .eq("organization_id", organizationId)
-      .maybeSingle();
-    if (!target) throw new Error("That member could not be found.");
+    const target = await memberRow(supabase, organizationId, memberId);
     if (target.role === "President") throw new Error("The President can only be changed by an Admin.");
-    if (changes.role !== undefined && target.user_id === user.id) {
-      throw new Error("You can't change your own role. Ask the President or an Admin.");
+    if (target.user_id === user.id) throw new Error("You can't change your own role. Ask the President or an Admin.");
+    if (!isAssignable(changes.role)) throw new Error("That role can't be given here.");
+    if (changes.role === "Committee Head") {
+      throw new Error("To make someone a committee head, choose them on the Committees tab.");
     }
+    if (changes.role === target.role) return { ok: true };
 
-    const update: { role?: string; committee_id?: string | null } = {};
-    if (changes.role !== undefined) {
-      if (!isAssignable(changes.role)) throw new Error("That role can't be given here.");
-      update.role = changes.role;
-    }
-    if (changes.committeeId !== undefined) {
-      update.committee_id = await checkCommittee(supabase, organizationId, changes.committeeId);
-    }
-    if (Object.keys(update).length === 0) return { ok: true };
-
-    const nextRole = update.role ?? (target.role as string);
-    const nextCommittee = update.committee_id !== undefined ? update.committee_id : (target.committee_id as string | null);
-    if (nextRole === "Committee Head" && !nextCommittee) {
-      throw new Error("A Committee Head needs a committee. Choose one first.");
+    // Someone leading committees who becomes an officer stops leading them (heads are plain members of the organization).
+    if (target.role === "Committee Head") {
+      const { error } = await supabase.from("committee_memberships").update({ is_head: false }).eq("member_id", memberId);
+      if (error) throw new Error(membershipError(error.message));
     }
 
     // The President row is protected by the database rules too, so this matches nobody for it.
     const { data, error } = await supabase
       .from("organization_members")
-      .update(update)
+      .update({ role: changes.role })
       .eq("id", memberId)
       .eq("organization_id", organizationId)
       .neq("role", "President")
       .select("id");
     if (error) throw new Error(error.message);
     if (!data || data.length === 0) throw new Error("That member can't be changed here.");
-
-    if (nextRole === "Committee Head" && nextCommittee) {
-      await demoteOtherHeads(supabase, organizationId, nextCommittee, memberId);
-    }
     refresh();
     return { ok: true };
   } catch (e) {

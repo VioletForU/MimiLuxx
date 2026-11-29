@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getTaskPriority } from "@/lib/priority";
+import TaskScopeField, { type ScopeOrg } from "../../TaskScopeField";
 
 const BASE_STATUSES = [
   { value: "todo", label: "To do", dot: "bg-[#8F9499]" },
@@ -55,7 +56,7 @@ function Spinner() {
   );
 }
 
-export default function EditTaskForm() {
+export default function EditTaskForm({ organizations = [] }: { organizations?: ScopeOrg[] }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
 
@@ -63,6 +64,11 @@ export default function EditTaskForm() {
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<string>("todo");
   const [dueDate, setDueDate] = useState("");
+  // "" = just me, otherwise the id of the organization this task is for.
+  const [organizationId, setOrganizationId] = useState("");
+  // Only the person who created a task can change who it's for.
+  const [isOwner, setIsOwner] = useState(true);
+  const [sharedWith, setSharedWith] = useState<string | null>(null);
   const [titleError, setTitleError] = useState("");
   const [serverError, setServerError] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -79,7 +85,14 @@ export default function EditTaskForm() {
           setLoadError(result.error || "Could not load task");
           return;
         }
+        if (result.can_edit === false) {
+          setLoadError("You can see this task, but only its owner or the organization's officers can edit it.");
+          return;
+        }
         const t = result.task;
+        setOrganizationId(t.organization_id ?? "");
+        setIsOwner(result.is_owner !== false);
+        setSharedWith(t.organization_id ? (result.organization_name ?? "this organization") : null);
         setTitle(t.title);
         setDescription(t.description ?? "");
         setStatus(t.status);
@@ -112,7 +125,14 @@ export default function EditTaskForm() {
       const res = await fetch(`/api/tasks/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, description, status, due_date: dueDate }),
+        body: JSON.stringify({
+          title,
+          description,
+          status,
+          due_date: dueDate,
+          // Only the owner may re-file a task, so only send it for them.
+          ...(isOwner ? { organization_id: organizationId || null } : {}),
+        }),
       });
       const result = await res.json();
 
@@ -121,7 +141,8 @@ export default function EditTaskForm() {
         return;
       }
 
-      router.push("/tasks");
+      const slug = organizations.find((o) => o.id === organizationId)?.slug;
+      router.push(organizationId && slug ? `/orgs/${slug}/tasks` : "/tasks");
       router.refresh();
     } catch {
       setServerError("Could not reach the server. Check your connection and try again.");
@@ -209,6 +230,14 @@ export default function EditTaskForm() {
             disabled={saving}
           />
         </div>
+
+        <TaskScopeField
+          organizations={organizations}
+          value={organizationId}
+          onChange={setOrganizationId}
+          disabled={saving}
+          lockedLabel={isOwner ? null : sharedWith}
+        />
 
         <fieldset>
           <legend className="label">Status</legend>

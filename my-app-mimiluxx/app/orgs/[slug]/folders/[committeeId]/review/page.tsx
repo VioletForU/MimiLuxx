@@ -25,9 +25,9 @@ export default async function ReviewSubmissionsPage({ params }: Params) {
 
   // Same order as the committee page: you first, then committee heads, then everyone by name.
   const roster = members
-    .filter((m) => m.committee_id === committee.id)
+    .filter((m) => m.committee_ids.includes(committee.id))
     .sort((a, b) => {
-      const rank = (m: (typeof members)[number]) => (m.user_id === access.userId ? 0 : m.role === "Committee Head" ? 1 : 2);
+      const rank = (m: (typeof members)[number]) => (m.user_id === access.userId ? 0 : m.head_of.includes(committee.id) ? 1 : 2);
       return rank(a) - rank(b) || displayName(a).localeCompare(displayName(b));
     });
   const ownerIds = roster.map((m) => m.user_id);
@@ -74,7 +74,7 @@ export default async function ReviewSubmissionsPage({ params }: Params) {
   const board: BoardMember[] = roster.map((m) => ({
     userId: m.user_id,
     name: m.user_id === access.userId ? `${displayName(m)} (you)` : displayName(m),
-    role: m.role,
+    role: m.head_of.includes(committee.id) ? "Committee Head" : m.role === "Committee Head" ? "Member" : m.role,
     avatarUrl: avatars.get(m.user_id) ?? null,
     // Leads review everyone's work except their own.
     canReview: m.user_id !== access.userId,

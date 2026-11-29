@@ -5,6 +5,7 @@ import FolderSearch from "@/components/folders/FolderSearch";
 import { createClient } from "@/lib/supabase/server";
 import { displayName } from "@/lib/orgFolders";
 import { canOpenCommittee, canOpenMemberFolder, type OrgAccess } from "@/lib/orgAccess";
+import { loadCommitteeStanding, normalizeRoster } from "@/lib/orgMemberships";
 import type { OrgMember } from "@/lib/types/admin";
 
 export const dynamic = "force-dynamic";
@@ -89,13 +90,19 @@ export default async function SearchPage({ searchParams }: Props) {
   }
 
   const orgById = new Map(orgs.map((o) => [o.id, o]));
+  const standing = await loadCommitteeStanding(
+    supabase,
+    user.id,
+    (memberships ?? []) as { organization_id: string; role: string; committee_id: string | null }[]
+  );
   const accessFor = (orgId: string): OrgAccess => {
     const m = (memberships ?? []).find((x) => x.organization_id === orgId);
     return {
       userId: user.id,
       isAdmin,
       role: (m?.role as string | undefined) ?? null,
-      committeeId: (m?.committee_id as string | null | undefined) ?? null,
+      committeeIds: standing.get(orgId)?.committeeIds ?? [],
+      headOfIds: standing.get(orgId)?.headOfIds ?? [],
     };
   };
 
@@ -112,7 +119,7 @@ export default async function SearchPage({ searchParams }: Props) {
   ]);
 
   const rosterByOrg = new Map<string, OrgMember[]>();
-  orgIds.forEach((id, i) => rosterByOrg.set(id, (rosters[i].data ?? []) as OrgMember[]));
+  orgIds.forEach((id, i) => rosterByOrg.set(id, normalizeRoster(rosters[i].data as Parameters<typeof normalizeRoster>[0])));
   const allCommittees = await supabase.from("committees").select("id, organization_id, name").in("organization_id", orgIds);
   const committeeName = new Map((allCommittees.data ?? []).map((c) => [c.id as string, c.name as string]));
 
@@ -120,9 +127,12 @@ export default async function SearchPage({ searchParams }: Props) {
   const folderLink = (orgId: string, ownerId: string, folderId: string | null) => {
     const o = ownerOf(orgId, ownerId);
     const slug = orgById.get(orgId)?.slug;
-    if (!o || !o.committee_id || !slug) return null;
-    if (!canOpenMemberFolder(accessFor(orgId), ownerId, o.committee_id)) return null;
-    return `/orgs/${slug}/folders/${o.committee_id}/${ownerId}${folderId ? `?folder=${folderId}` : ""}`;
+    if (!o || !slug) return null;
+    // The folder is the same whichever committee you reach it through: use one you're allowed to open.
+    const access = accessFor(orgId);
+    const via = o.committee_ids.find((id) => canOpenCommittee(access, id) && canOpenMemberFolder(access, ownerId, id));
+    if (!via) return null;
+    return `/orgs/${slug}/folders/${via}/${ownerId}${folderId ? `?folder=${folderId}` : ""}`;
   };
 
   const committeeHits: Hit[] = [];
@@ -140,13 +150,13 @@ export default async function SearchPage({ searchParams }: Props) {
   const peopleHits: Hit[] = [];
   for (const [orgId, roster] of rosterByOrg) {
     for (const m of roster) {
-      if (!displayName(m).toLowerCase().includes(needle) || !m.committee_id) continue;
+      if (!displayName(m).toLowerCase().includes(needle) || m.committee_ids.length === 0) continue;
       const href = folderLink(orgId, m.user_id, null);
       if (!href) continue;
       peopleHits.push({
         key: `${orgId}:${m.user_id}`,
         title: m.user_id === user.id ? `${displayName(m)} (you)` : displayName(m),
-        context: `${m.role} · ${committeeName.get(m.committee_id) ?? "Committee"} · ${orgById.get(orgId)?.name}`,
+        context: `${m.role} · ${m.committee_ids.map((id) => committeeName.get(id) ?? "Committee").join(", ")} · ${orgById.get(orgId)?.name}`,
         href,
       });
     }

@@ -59,6 +59,15 @@ export async function getAnnouncerContext(supabase: Supabase, userId: string): P
     committees = (c.data ?? []) as typeof committees;
   }
 
+  // Committees each person LEADS (a head can post to any of them). Falls back to the single
+  // committee on the membership row if committee_memberships doesn't exist yet.
+  const headRes = await supabase.from("committee_memberships").select("committee_id").eq("user_id", userId).eq("is_head", true);
+  const ledIds = new Set<string>(
+    headRes.error
+      ? mine.filter((m) => m.role === "Committee Head" && m.committee_id).map((m) => m.committee_id as string)
+      : ((headRes.data ?? []) as { committee_id: string }[]).map((r) => r.committee_id)
+  );
+
   const targets: PostTarget[] = orgs.map((o) => {
     const m = eligible.find((x) => x.organization_id === o.id);
     const orgWide = isAdmin || (!!m && (ORG_WIDE_ROLES as readonly string[]).includes(m.role));
@@ -67,7 +76,7 @@ export async function getAnnouncerContext(supabase: Supabase, userId: string): P
       orgId: o.id as string,
       orgName: o.name as string,
       canOrgWide: orgWide,
-      committees: orgWide ? all : all.filter((c) => c.id === m?.committee_id),
+      committees: orgWide ? all : all.filter((c) => ledIds.has(c.id)),
     };
   });
 

@@ -16,6 +16,9 @@ export type BoardTask = {
   due_date: string | null;
   created_at: string;
   attachment_count?: number;
+  /** Set when the task belongs to an organization instead of just its owner. */
+  organization_id?: string | null;
+  organization_name?: string | null;
 };
 
 type Tab = "pending" | "submitted" | "missed";
@@ -96,6 +99,8 @@ export default function TaskBoard({
   }
   const [tab, setTab] = useState<Tab>("pending");
   const [query, setQuery] = useState("");
+  // "all", "personal", or an organization id
+  const [scope, setScope] = useState("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date(nowIso).getTime());
   const [busy, setBusy] = useState(false);
@@ -116,15 +121,31 @@ export default function TaskBoard({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // The organizations that appear in this list, for the filter.
+  const orgOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const t of tasks) if (t.organization_id) seen.set(t.organization_id, t.organization_name ?? "Organization");
+    return Array.from(seen, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [tasks]);
+  const activeScope = scope === "all" || scope === "personal" || orgOptions.some((o) => o.id === scope) ? scope : "all";
+
+  const scoped = useMemo(
+    () =>
+      tasks.filter((t) =>
+        activeScope === "all" ? true : activeScope === "personal" ? !t.organization_id : t.organization_id === activeScope
+      ),
+    [tasks, activeScope]
+  );
+
   const counts = useMemo(() => {
     const c: Record<Tab, number> = { pending: 0, submitted: 0, missed: 0 };
-    tasks.forEach((t) => (c[statusOf(t, now)] += 1));
+    scoped.forEach((t) => (c[statusOf(t, now)] += 1));
     return c;
-  }, [tasks, now]);
+  }, [scoped, now]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return tasks
+    return scoped
       .filter((t) => statusOf(t, now) === tab)
       .filter((t) => !q || t.title.toLowerCase().includes(q) || (t.description ?? "").toLowerCase().includes(q))
       .sort((a, b) => {
@@ -132,7 +153,7 @@ export default function TaskBoard({
         const db = dueAt(b) ?? Infinity;
         return tab === "pending" ? da - db : db - da;
       });
-  }, [tasks, tab, query, now]);
+  }, [scoped, tab, query, now]);
 
   const open = tasks.find((t) => t.id === openId) ?? null;
 
@@ -177,7 +198,8 @@ export default function TaskBoard({
           </Link>
         </div>
 
-        <label className="relative mb-3 block w-full sm:w-72">
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+        <label className="relative block w-full sm:w-72">
           <span className="sr-only">Search tasks</span>
           <input
             type="search"
@@ -188,6 +210,25 @@ export default function TaskBoard({
             className="h-9 w-full rounded-full border border-ink bg-white pl-4 pr-9 text-[13px] outline-none transition-shadow focus:ring-4 focus:ring-brand/25"
           />
         </label>
+        {orgOptions.length > 0 && (
+          <label className="flex items-center gap-2 text-[13px] font-semibold">
+            <span>Show</span>
+            <select
+              value={activeScope}
+              onChange={(e) => setScope(e.target.value)}
+              className="h-9 rounded-full border border-ink bg-white px-3 text-[13px] outline-none focus:ring-4 focus:ring-brand/25"
+            >
+              <option value="all">All my tasks</option>
+              <option value="personal">Just me</option>
+              {orgOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        </div>
 
         <div role="tablist" aria-label="Assignment status" className="mb-3 flex gap-6 border-b border-neutral-300">
           {TABS.map((t) => (
@@ -242,6 +283,11 @@ export default function TaskBoard({
                         <p className="truncate font-extrabold">{t.title}</p>
                         <p className="truncate text-xs text-neutral-500">
                           Due {fmtDue(t)}
+                          {t.organization_name && (
+                            <span className="ml-2 rounded-full bg-neutral-100 px-2 py-0.5 font-semibold text-neutral-700">
+                              {t.organization_name}
+                            </span>
+                          )}
                           {!!t.attachment_count && (
                             <span className="ml-2 font-semibold" aria-label={`${t.attachment_count} ${t.attachment_count === 1 ? "attachment" : "attachments"}`}>
                               <span aria-hidden="true">📎 {t.attachment_count}</span>
