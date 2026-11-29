@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { emailReviewDecision } from "@/app/actions/notify";
 import { formatBytes } from "@/lib/attachments";
 import { FileUrlError, getFileUrl } from "@/lib/filePreview";
 import { MEMBER_FILES_BUCKET } from "@/lib/memberFiles";
@@ -61,6 +62,7 @@ function friendlyError(message: string): string {
 
 /** One status for a whole submission, from its files. */
 function rollUp(statuses: ReviewStatus[]): ReviewStatus {
+  if (statuses.some((s) => s === "rejected")) return "rejected";
   if (statuses.some((s) => s === "revision_requested")) return "revision_requested";
   if (statuses.length > 0 && statuses.every((s) => s === "approved")) return "approved";
   return "pending";
@@ -171,8 +173,10 @@ export default function ReviewBoard({
     : {
         onDecide: async (ownerId: string, status: DecisionStatus, feedback: string) => {
           const text = feedback.trim();
-          if (status === "revision_requested" && text.length < 10) throw new Error("Please give feedback of at least 10 characters.");
+          if ((status === "revision_requested" || status === "rejected") && text.length < 10) throw new Error("Please give feedback of at least 10 characters.");
           await save(ownerId, () => ({ status, feedback: text || null }));
+          // Tell the submitter. Runs in the background and can never fail the review itself.
+          void emailReviewDecision(organizationId, ownerId).catch(() => {});
           if (autoAdvance) {
             const i = submissions.findIndex((s) => s.id === ownerId);
             const next = submissions[i + 1];
@@ -203,6 +207,7 @@ export default function ReviewBoard({
     pending: submissions.filter((s) => s.status === "pending").length,
     approved: submissions.filter((s) => s.status === "approved").length,
     revision: submissions.filter((s) => s.status === "revision_requested").length,
+    rejected: submissions.filter((s) => s.status === "rejected").length,
   };
   const activeSub = submissions.find((s) => s.id === active?.submissionId);
   const activeIndex = activeSub ? submissions.indexOf(activeSub) : -1;
@@ -217,7 +222,7 @@ export default function ReviewBoard({
               Submissions
             </h2>
             <p className="mt-1 text-[13px] text-[#6b6b6b]">
-              {counts.submitted} of {members.length} member{members.length === 1 ? "" : "s"} submitted · {counts.pending} pending · {counts.approved} approved · {counts.revision} need revision
+              {counts.submitted} of {members.length} member{members.length === 1 ? "" : "s"} submitted · {counts.pending} pending · {counts.approved} approved · {counts.revision} need revision · {counts.rejected} rejected
             </p>
           </div>
           <button type="button" onClick={startReviewing} disabled={submissions.length === 0} className={pillDark}>

@@ -34,3 +34,16 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Email notifications
+
+Emails go out through `lib/email.ts` (SMTP). Everything lives in `lib/notify/` (`core.ts` shared rules, `templates.ts` layout, `events.ts` one function per email). Run `supabase/migrations/019_email_triggers.sql` and then `020_reject_revisions_announce_all.sql` first.
+
+| Env var | Purpose |
+| --- | --- |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Mail server. Missing any of these switches email off; in-app features keep working. |
+| `NEXT_PUBLIC_SITE_URL` | Base address for the links in emails (e.g. `https://mimiluxx.vercel.app`). |
+| `CRON_SECRET` | Required for the daily job (`vercel.json` -> `/api/cron/task-deadlines`): task due-soon/overdue reminders and scheduled announcements. Vercel sends it automatically. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Already required; the senders use it to read recipients' addresses. |
+
+Rules every email follows: sent only after the change is saved; failures are logged (`[email] ...` in Vercel Logs) and never fail the request; the person who did the action is not emailed; the recipient's switch under Settings > Notifications is respected; a database flag is claimed before sending so nothing is sent twice.

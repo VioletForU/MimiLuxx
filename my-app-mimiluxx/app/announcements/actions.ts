@@ -11,6 +11,7 @@ import {
   type AnnouncementScope,
 } from "@/lib/announcements";
 import { getAnnouncerContext, type AnnouncerContext } from "@/lib/announcementAccess";
+import { emailAnnouncement } from "@/lib/notify/events";
 
 export type AnnouncementInput = {
   title: string;
@@ -25,6 +26,8 @@ export type AnnouncementInput = {
   is_draft: boolean;
   starts_at: string | null;
   expires_at: string | null;
+  /** Only for scope "app": also email every user (Admin's choice; org/committee posts ignore it). */
+  email_everyone?: boolean;
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -120,6 +123,8 @@ function row(c: AnnouncementInput) {
     is_draft: c.is_draft,
     starts_at: c.starts_at,
     expires_at: c.expires_at,
+    // Only app-wide posts carry the flag, so org/committee saves never touch the column.
+    ...(c.scope === "app" ? { email_everyone: !!c.email_everyone } : {}),
   };
 }
 
@@ -147,6 +152,9 @@ export async function createAnnouncement(input: AnnouncementInput): Promise<Acti
     }
   }
 
+  // Published, important and live? Email its audience (once). Never affects the result.
+  await emailAnnouncement(data.id as string);
+
   refresh();
   return { ok: true };
 }
@@ -168,6 +176,9 @@ export async function editAnnouncement(id: string, input: AnnouncementInput): Pr
 
   const e = await setCommittees(supabase, id, c.clean.scope === "committees" ? c.clean.committee_ids : []);
   if (e) return { ok: false, error: friendly(e.message) };
+
+  // Covers "draft published through the form" and "made important". Already-emailed ones are skipped.
+  await emailAnnouncement(id);
 
   refresh();
   return { ok: true };
@@ -210,6 +221,9 @@ export async function updateAnnouncement(
   const { data, error: dbError } = await supabase.from("announcements").update(next).eq("id", id).select("id");
   if (dbError) return { ok: false, error: friendly(dbError.message) };
   if (!data || data.length === 0) return { ok: false, error: ANNOUNCEMENT_GONE };
+
+  // Publishing a draft (or switching an announcement back on) may be the moment it goes live.
+  if (patch.is_draft === false || patch.enabled === true) await emailAnnouncement(id);
 
   refresh();
   return { ok: true };
@@ -258,6 +272,9 @@ export async function restoreAnnouncement(a: Announcement): Promise<ActionResult
     const e = await setCommittees(supabase, a.id, c.clean.committee_ids);
     if (e) return { ok: false, error: friendly(e.message) };
   }
+
+  // Undoing a delete must never email anyone: mark it as already announced (best effort).
+  await supabase.from("announcements").update({ email_notified_at: new Date().toISOString(), email_done_at: new Date().toISOString() }).eq("id", a.id);
 
   refresh();
   return { ok: true };

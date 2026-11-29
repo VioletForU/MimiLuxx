@@ -53,6 +53,7 @@ function Breakdown({
 const PROPOSAL_ROWS = [
   { key: "pending", label: "Pending", bar: "bg-yellow-400" },
   { key: "approved", label: "Approved", bar: "bg-green-500" },
+  { key: "revision_requested", label: "Needs revision", bar: "bg-orange-500" },
   { key: "rejected", label: "Rejected", bar: "bg-[#EA2323]" },
 ];
 

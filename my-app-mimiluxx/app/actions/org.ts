@@ -7,6 +7,8 @@ import { UUID_RE, requireCommitteeEditor, requireOrgManager } from "@/lib/orgAut
 import { INVITE_LINK_ROLES, ORG_ASSIGNABLE_ROLES, type UserRole } from "@/lib/types/roles";
 import type { OrgActionResult } from "@/lib/types/admin";
 import type { InviteLinkResult } from "@/lib/types/orgHub";
+import { safely } from "@/lib/notify/core";
+import { emailInviteLink, isLeadershipRole, notifyOrgChange } from "@/lib/notify/events";
 
 /**
  * Who may call what (checked here, and again by row-level security in 015 and 016):
@@ -167,7 +169,7 @@ export async function setCommitteeHead(
   memberId: string | null
 ): Promise<OrgActionResult> {
   try {
-    const { supabase } = await requireOrgManager(organizationId);
+    const { supabase, user } = await requireOrgManager(organizationId);
     await checkCommittee(supabase, organizationId, committeeId);
 
     if (memberId === null) {
@@ -196,11 +198,24 @@ export async function setCommitteeHead(
       .neq("member_id", memberId);
     if (demote.error) throw new Error(membershipError(demote.error.message));
 
+    // Was this person already the head? Then saving again is not news.
+    const { data: before } = await supabase
+      .from("committee_memberships")
+      .select("is_head")
+      .eq("member_id", memberId)
+      .eq("committee_id", committeeId)
+      .maybeSingle();
+
     // Adds them to the committee if they weren't in it yet.
     const { error } = await supabase
       .from("committee_memberships")
       .upsert({ member_id: memberId, committee_id: committeeId, is_head: true }, { onConflict: "member_id,committee_id" });
     if (error) throw new Error(membershipError(error.message));
+
+    // Email the new head (after the change is saved; a failed email changes nothing).
+    if (!before?.is_head) {
+      await notifyOrgChange({ organizationId, targetUserId: target.user_id, actorId: user.id, change: { type: "committee_head", committeeId } });
+    }
 
     refresh();
     return { ok: true, message: "Committee head updated." };
@@ -216,7 +231,7 @@ export async function addCommitteeMember(
   memberId: string
 ): Promise<OrgActionResult> {
   try {
-    const { supabase } = await requireCommitteeEditor(organizationId, committeeId);
+    const { supabase, user } = await requireCommitteeEditor(organizationId, committeeId);
     if (!UUID_RE.test(memberId)) throw new Error("Invalid member id");
     await checkCommittee(supabase, organizationId, committeeId);
 
@@ -229,6 +244,7 @@ export async function addCommitteeMember(
     if (error) {
       throw new Error(error.code === "23505" ? "That person is already in this committee." : membershipError(error.message));
     }
+    await notifyOrgChange({ organizationId, targetUserId: target.user_id, actorId: user.id, change: { type: "committee_added", committeeId } });
     refresh();
     return { ok: true, message: "Member added to the committee." };
   } catch (e) {
@@ -280,7 +296,7 @@ export async function setMemberCommittees(
   items: { committeeId: string; isHead: boolean }[]
 ): Promise<OrgActionResult> {
   try {
-    const { supabase } = await requireOrgManager(organizationId);
+    const { supabase, user } = await requireOrgManager(organizationId);
     if (!UUID_RE.test(memberId)) throw new Error("Invalid member id");
 
     const wanted = new Map<string, boolean>();
@@ -350,6 +366,16 @@ export async function setMemberCommittees(
       if (error) throw new Error(membershipError(error.message));
     }
 
+    // Email only what actually changed: committees they were just added to, and ones they now lead.
+    // (Saving the same list again changes nothing, so it sends nothing.)
+    for (const committeeId of ids) {
+      if (wanted.get(committeeId) && !have.get(committeeId)) {
+        await notifyOrgChange({ organizationId, targetUserId: target.user_id, actorId: user.id, change: { type: "committee_head", committeeId } });
+      } else if (!have.has(committeeId)) {
+        await notifyOrgChange({ organizationId, targetUserId: target.user_id, actorId: user.id, change: { type: "committee_added", committeeId } });
+      }
+    }
+
     refresh();
     return { ok: true, message: "Committees updated." };
   } catch (e) {
@@ -391,6 +417,8 @@ export async function inviteMember(
       if (error) {
         throw new Error(error.code === "23505" ? "That person is already a member." : error.message);
       }
+      // They were added without any email going out, so tell them now.
+      await notifyOrgChange({ organizationId, targetUserId: existingId as string, actorId: user.id, change: { type: "added_to_org", role } });
       refresh();
       return { ok: true, message: `${email} already has an account, so they were added right away.` };
     }
@@ -451,7 +479,7 @@ export async function revokeInvite(organizationId: string, inviteId: string): Pr
  */
 export async function createInviteLink(
   organizationId: string,
-  options: { role: UserRole; committeeId: string | null; expiresInDays: number; maxUses: number | null }
+  options: { role: UserRole; committeeId: string | null; expiresInDays: number; maxUses: number | null; emailTo?: string }
 ): Promise<InviteLinkResult> {
   try {
     const { supabase, user } = await requireOrgManager(organizationId);
@@ -472,6 +500,15 @@ export async function createInviteLink(
       if (!Number.isFinite(maxUses) || maxUses < 1 || maxUses > 1000) throw new Error("Uses must be between 1 and 1000.");
     }
 
+    // Optional: email the link to these people (comma or space separated, up to 10).
+    const recipients = Array.from(
+      new Set((options.emailTo ?? "").split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))
+    );
+    if (recipients.length > 10) throw new Error("You can email a link to at most 10 people at once.");
+    const badEmail = recipients.find((e) => !EMAIL_RE.test(e));
+    if (badEmail) throw new Error(`“${badEmail}” isn't a valid email address.`);
+
+    const expiresAt = new Date(Date.now() + days * 86_400_000).toISOString();
     const { data, error } = await supabase
       .from("organization_invite_links")
       .insert({
@@ -479,7 +516,7 @@ export async function createInviteLink(
         role: options.role,
         committee_id: committee,
         max_uses: maxUses,
-        expires_at: new Date(Date.now() + days * 86_400_000).toISOString(),
+        expires_at: expiresAt,
         created_by: user.id,
       })
       .select("token")
@@ -491,8 +528,34 @@ export async function createInviteLink(
           : error?.message ?? "Could not create the link."
       );
     }
+    // The link exists now; emailing it can fail without losing it (the inviter can still copy it).
+    let message: string | undefined;
+    if (recipients.length > 0) {
+      const sentTo: string[] = [];
+      await safely("invite link", async () => {
+        for (const to of recipients) {
+          const r = await emailInviteLink({
+            organizationId,
+            token: data.token as string,
+            to,
+            role: options.role,
+            committeeId: committee,
+            invitedBy: user.id,
+            expiresAt,
+          });
+          if (r.sent) sentTo.push(to);
+        }
+      });
+      message =
+        sentTo.length === recipients.length
+          ? `Link created and emailed to ${sentTo.join(", ")}.`
+          : sentTo.length > 0
+            ? `Link created. Emailed ${sentTo.join(", ")}, but not everyone: copy the link and send it yourself.`
+            : "Link created, but the email couldn't be sent. Copy the link and send it yourself.";
+    }
+
     refresh();
-    return { ok: true, token: data.token as string };
+    return { ok: true, token: data.token as string, ...(message ? { message } : {}) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Something went wrong." };
   }
@@ -553,6 +616,10 @@ export async function updateMember(
       .select("id");
     if (error) throw new Error(error.message);
     if (!data || data.length === 0) throw new Error("That member can't be changed here.");
+    // Promotions to a leadership role get an email (a change back to plain Member does not).
+    if (isLeadershipRole(changes.role)) {
+      await notifyOrgChange({ organizationId, targetUserId: target.user_id, actorId: user.id, change: { type: "role", role: changes.role } });
+    }
     refresh();
     return { ok: true };
   } catch (e) {

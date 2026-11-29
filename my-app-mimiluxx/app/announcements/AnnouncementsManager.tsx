@@ -60,6 +60,8 @@ type FormState = {
   committeeIds: string[];
   priority: "critical" | "high" | "normal";
   enabled: boolean;
+  /** app-wide only: also email everybody in the app */
+  emailEveryone: boolean;
   startsAt: string; // datetime-local value, Philippine time
   expiresAt: string;
 };
@@ -75,6 +77,7 @@ function emptyForm(targets: PostTarget[], isAdmin: boolean): FormState {
     committeeIds: only && !only.canOrgWide && only.committees.length === 1 ? [only.committees[0].id] : [],
     priority: "normal",
     enabled: true,
+    emailEveryone: false,
     startsAt: "",
     expiresAt: "",
   };
@@ -200,6 +203,7 @@ export default function AnnouncementsManager({
       committeeIds: committeeIdsOf(a),
       priority: a.priority,
       enabled: a.enabled,
+      emailEveryone: !!a.email_everyone,
       startsAt: isoToManilaLocal(a.starts_at),
       expiresAt: isoToManilaLocal(a.expires_at),
     });
@@ -233,6 +237,7 @@ export default function AnnouncementsManager({
       committee_ids: scopeOf() === "committees" ? form.committeeIds : [],
       priority: form.priority,
       enabled: form.enabled,
+      email_everyone: form.target === "app" ? form.emailEveryone : false,
       is_draft: draft,
       starts_at: clean.startsAt,
       expires_at: clean.expiresAt,
@@ -464,6 +469,25 @@ export default function AnnouncementsManager({
               )}
               <FieldError id="err-target" msg={errors.target} />
             </fieldset>
+            {form.target === "app" && (
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-ink/15 p-4">
+                <input
+                  type="checkbox"
+                  checked={form.emailEveryone}
+                  onChange={(e) => set("emailEveryone", e.target.checked)}
+                  disabled={editingPublished}
+                  className="mt-0.5 size-4 accent-brand"
+                />
+                <span className="text-sm">
+                  <span className="block font-extrabold">Also email this to everybody</span>
+                  <span className="block text-ink/60">
+                    {editingPublished
+                      ? "Emails go out once, when an announcement is first published. This can't be changed now."
+                      : "Sends one email to every user who hasn't turned announcement emails off. Leave unticked to show it in the app only."}
+                  </span>
+                </span>
+              </label>
+            )}
             <fieldset aria-describedby={errors.priority ? "err-prio" : undefined}>
               <legend className="mb-1.5 text-xs font-bold uppercase tracking-wide text-ink/70">Priority</legend>
               <div className="grid grid-cols-3 gap-2">

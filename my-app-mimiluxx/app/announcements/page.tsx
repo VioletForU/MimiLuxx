@@ -5,6 +5,8 @@ import { getAnnouncerContext } from "@/lib/announcementAccess";
 import AnnouncementsManager from "./AnnouncementsManager";
 
 export const dynamic = "force-dynamic";
+// The announcement server actions run under this page; emailing a big audience can take a while.
+export const maxDuration = 30;
 
 export default async function AnnouncementsPage() {
   const supabase = await createClient();

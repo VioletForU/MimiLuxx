@@ -26,6 +26,23 @@ export async function listMyOrganizations(supabase: Supabase, userId: string): P
   return (data ?? []) as TaskOrg[];
 }
 
+export type AssigneeOption = { userId: string; name: string };
+
+/** For each organization, the members a task can be handed to (names come from get_org_members, 015). */
+export async function listAssignees(supabase: Supabase, organizationIds: string[]): Promise<Record<string, AssigneeOption[]>> {
+  const out: Record<string, AssigneeOption[]> = {};
+  await Promise.all(
+    organizationIds.map(async (orgId) => {
+      const { data } = await supabase.rpc("get_org_members", { p_org: orgId });
+      out[orgId] = ((data ?? []) as { user_id: string; full_name: string | null; username: string | null }[]).map((m) => ({
+        userId: m.user_id,
+        name: m.full_name?.trim() || m.username?.trim() || "Member",
+      }));
+    })
+  );
+  return out;
+}
+
 /**
  * Turns the organization a request asks for into a checked id (or null for a personal task).
  * Throws an Error with a message that is safe to show when it isn't allowed.
@@ -39,6 +56,24 @@ export async function resolveTaskOrg(supabase: Supabase, userId: string, raw: un
     supabase.from("profiles").select("role").eq("id", userId).maybeSingle(),
   ]);
   if (!member && profile?.role !== "Admin") throw new Error("You're not a member of that organization.");
+  return raw;
+}
+
+/**
+ * Turns the "assigned to" a request asks for into a checked user id (or null for nobody).
+ * Only organization tasks can be assigned, and only to a member of that organization.
+ */
+export async function resolveAssignee(supabase: Supabase, organizationId: string | null, raw: unknown): Promise<string | null> {
+  if (raw === null || raw === undefined || raw === "") return null;
+  if (typeof raw !== "string" || !UUID_RE.test(raw)) throw new Error("Choose a valid person.");
+  if (!organizationId) throw new Error("Only organization tasks can be assigned to someone.");
+  const { data: member } = await supabase
+    .from("organization_members")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .eq("user_id", raw)
+    .maybeSingle();
+  if (!member) throw new Error("That person isn't a member of this organization.");
   return raw;
 }
 

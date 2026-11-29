@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getApprovalChain } from "@/lib/types/roles";
+import { notifyProposalProgress } from "@/lib/notify/events";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -55,6 +56,9 @@ export async function POST(request: Request) {
   if (stagesError) {
     return NextResponse.json({ error: stagesError.message }, { status: 500 });
   }
+
+  // Tell the first stage's approvers it is waiting for them. Logged, never fatal.
+  await notifyProposalProgress(proposal.id as string, user.id);
 
   return NextResponse.json({ proposal });
 }

@@ -58,6 +58,7 @@ function InviteBody({
   const [linkCommittee, setLinkCommittee] = useState("");
   const [days, setDays] = useState("7");
   const [maxUses, setMaxUses] = useState("");
+  const [linkEmails, setLinkEmails] = useState("");
   const [fresh, setFresh] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -92,10 +93,12 @@ function InviteBody({
           committeeId: linkCommittee || null,
           expiresInDays: Number(days),
           maxUses: maxUses.trim() === "" ? null : Number(maxUses),
+          emailTo: linkEmails.trim() || undefined,
         }),
       "Link created. Copy it and share it.",
       (r) => {
         setFresh(r.token);
+        setLinkEmails("");
         copy(r.token);
       }
     );
@@ -205,6 +208,11 @@ function InviteBody({
             <div>
               <label htmlFor="lk-max" className={fieldLabel}>Limit uses (optional)</label>
               <input id="lk-max" type="number" min={1} max={1000} value={maxUses} onChange={(e) => setMaxUses(e.target.value)} placeholder="No limit" className={`${inputClass} w-full`} />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="lk-emails" className={fieldLabel}>Email this link to (optional)</label>
+              <input id="lk-emails" type="text" value={linkEmails} onChange={(e) => setLinkEmails(e.target.value)} placeholder="name@example.com, another@example.com" className={`${inputClass} w-full`} />
+              <p className={helpText}>Works for people who don&apos;t have an account yet. Leave it empty to just copy the link.</p>
             </div>
             <div className="sm:col-span-2">
               <button type="submit" disabled={busy === "link" || linkNeedsCommittee} className={btnDark}>

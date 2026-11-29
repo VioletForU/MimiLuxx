@@ -27,4 +27,5 @@ export type OrgInviteLink = {
   expires_at: string;
 };
 
-export type InviteLinkResult = { ok: true; token: string } | { ok: false; error: string };
+/** `message` (optional) replaces the default success text, e.g. to say who the link was emailed to. */
+export type InviteLinkResult = { ok: true; token: string; message?: string } | { ok: false; error: string };

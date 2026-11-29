@@ -23,6 +23,7 @@ export const STATUS_TONE: Record<ReviewStatus, string> = {
   pending: TONES.yellow,
   approved: TONES.green,
   revision_requested: TONES.orange,
+  rejected: TONES.red,
 };
 
 export function StatusBadge({ status }: { status: ReviewStatus }) {
@@ -164,23 +165,24 @@ export default function SubmissionPreviewPanel({
 
   /* reviewer controls */
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState<"approve" | "revision" | "comment" | null>(null);
+  const [busy, setBusy] = useState<"approve" | "revision" | "reject" | "comment" | null>(null);
   const draft = submission ? (drafts[submission.id] ?? "") : "";
   const setDraft = (text: string) => submission && setDrafts((d) => ({ ...d, [submission.id]: text }));
 
-  async function run(kind: "approve" | "revision" | "comment") {
+  async function run(kind: "approve" | "revision" | "reject" | "comment") {
     if (!submission || !review) return;
+    if (kind === "reject" && !window.confirm(`Reject ${submission.submitter.name}'s submission? They will be emailed your feedback.`)) return;
     const text = draft.trim();
     setBusy(kind);
     setNotice(null);
     try {
       if (kind === "comment") await review.onComment(submission.id, text);
-      else await review.onDecide(submission.id, kind === "approve" ? "approved" : "revision_requested", text);
+      else await review.onDecide(submission.id, kind === "approve" ? "approved" : kind === "reject" ? "rejected" : "revision_requested", text);
       setDrafts((d) => ({ ...d, [submission.id]: "" }));
       setNotice({
         submissionId: submission.id,
         type: "success",
-        text: kind === "approve" ? "Approved." : kind === "revision" ? "Revision requested." : "Feedback saved.",
+        text: kind === "approve" ? "Approved." : kind === "revision" ? "Revision requested." : kind === "reject" ? "Rejected." : "Feedback saved.",
       });
     } catch (e) {
       setNotice({ submissionId: submission.id, type: "error", text: e instanceof Error ? e.message : "Could not save. Please try again." });
@@ -252,7 +254,7 @@ export default function SubmissionPreviewPanel({
                   >
                     <span
                       aria-hidden="true"
-                      className={`size-2 shrink-0 rounded-full ${f.status === "approved" ? "bg-green-500" : f.status === "revision_requested" ? "bg-orange-500" : "bg-neutral-300"}`}
+                      className={`size-2 shrink-0 rounded-full ${f.status === "approved" ? "bg-green-500" : f.status === "revision_requested" ? "bg-orange-500" : f.status === "rejected" ? "bg-red-600" : "bg-neutral-300"}`}
                     />
                     <span className="truncate">{f.name}</span>
                   </button>
@@ -337,7 +339,7 @@ export default function SubmissionPreviewPanel({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               disabled={busy !== null}
-              placeholder="Required (10+ characters) when requesting a revision. Optional otherwise."
+              placeholder="Required (10+ characters) when requesting a revision or rejecting. Optional otherwise."
               className="mt-1.5 w-full resize-y rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-neutral-900 focus:ring-2 focus:ring-[#E5252A]/40 disabled:bg-neutral-100"
             />
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -352,6 +354,15 @@ export default function SubmissionPreviewPanel({
                 className={`${pill} bg-[#E5252A] text-white hover:brightness-90`}
               >
                 {busy === "revision" ? "Sending…" : "Request revision"}
+              </button>
+              <button
+                type="button"
+                onClick={() => run("reject")}
+                disabled={busy !== null || !revisionOk}
+                title={revisionOk ? undefined : "Add at least 10 characters of feedback first"}
+                className={`${pill} border border-red-300 bg-white text-red-700 hover:border-red-600 hover:bg-red-50`}
+              >
+                {busy === "reject" ? "Rejecting…" : "Reject"}
               </button>
               <button type="button" onClick={() => run("comment")} disabled={busy !== null || draft.trim().length === 0} className={`${pill} border border-neutral-300 bg-white text-[#111111] hover:border-[#111111]`}>
                 {busy === "comment" ? "Saving…" : "Add feedback"}

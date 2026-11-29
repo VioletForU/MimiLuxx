@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getTaskAccess, resolveTaskOrg, taskScopeError } from "@/lib/taskAccess";
+import { getTaskAccess, resolveAssignee, resolveTaskOrg, taskScopeError } from "@/lib/taskAccess";
+import { notifyTaskAssigned } from "@/lib/notify/events";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -73,11 +74,27 @@ export async function PUT(request: Request, { params }: Params) {
     }
   }
 
+  // Who it is assigned to: only touched when the request says so. A task that stops being an
+  // organization task cannot keep an assignee.
+  const finalOrg = "organization_id" in update ? (update.organization_id as string | null) : ((access.task.organization_id as string | null) ?? null);
+  if ("assigned_to" in body) {
+    try {
+      update.assigned_to = await resolveAssignee(supabase, finalOrg, body.assigned_to);
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : "Invalid assignee." }, { status: 400 });
+    }
+  } else if (finalOrg === null && access.task.assigned_to) {
+    update.assigned_to = null;
+  }
+
   const { data, error } = await supabase.from("tasks").update(update).eq("id", id).select().single();
 
   if (error || !data) {
     return NextResponse.json({ error: error ? taskScopeError(error.message) : "Could not update task" }, { status: 500 });
   }
+
+  // Email a newly assigned person. Idempotent: saving the same assignee again sends nothing.
+  if (data.assigned_to) await notifyTaskAssigned(id, user.id);
 
   return NextResponse.json({ task: data });
 }

@@ -13,6 +13,8 @@ export type Announcement = {
   expires_at: string | null;
   created_by: string;
   created_at: string;
+  /** App-wide posts only: the Admin chose to also email every user. */
+  email_everyone?: boolean;
   /** Present when loaded with  select("*, announcement_committees(committee_id)") */
   announcement_committees?: { committee_id: string }[];
 };

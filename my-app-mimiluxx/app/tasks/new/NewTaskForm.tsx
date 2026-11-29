@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { getTaskPriority } from "@/lib/priority";
 import TaskScopeField, { type ScopeOrg } from "../TaskScopeField";
+import TaskAssigneeField, { type AssigneeOption } from "../TaskAssigneeField";
 
 const STATUSES = [
   { value: "todo", label: "To do", dot: "bg-[#8F9499]" },
@@ -55,9 +56,11 @@ function Spinner() {
 export default function NewTaskForm({
   organizations = [],
   defaultOrganizationId = "",
+  assigneesByOrg = {},
 }: {
   organizations?: ScopeOrg[];
   defaultOrganizationId?: string;
+  assigneesByOrg?: Record<string, AssigneeOption[]>;
 }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -65,6 +68,8 @@ export default function NewTaskForm({
   const [dueDate, setDueDate] = useState("");
   // "" = just me, otherwise the id of the organization this task is for.
   const [organizationId, setOrganizationId] = useState(defaultOrganizationId);
+  // "" = nobody, otherwise the user id of the member the task is assigned to.
+  const [assignedTo, setAssignedTo] = useState("");
   const [titleError, setTitleError] = useState("");
   const [serverError, setServerError] = useState("");
   const [createdTitle, setCreatedTitle] = useState("");
@@ -98,6 +103,7 @@ export default function NewTaskForm({
           status,
           due_date: dueDate,
           organization_id: organizationId || null,
+          assigned_to: organizationId && assignedTo ? assignedTo : null,
         }),
       });
       const result = await res.json();
@@ -113,6 +119,7 @@ export default function NewTaskForm({
       setDescription("");
       setStatus("todo");
       setDueDate("");
+      setAssignedTo("");
       titleRef.current?.focus();
     } catch {
       setServerError("Could not reach the server. Check your connection and try again.");
@@ -192,7 +199,17 @@ export default function NewTaskForm({
         <TaskScopeField
           organizations={organizations}
           value={organizationId}
-          onChange={setOrganizationId}
+          onChange={(id) => {
+            setOrganizationId(id);
+            setAssignedTo("");
+          }}
+          disabled={loading}
+        />
+
+        <TaskAssigneeField
+          options={organizationId ? assigneesByOrg[organizationId] : undefined}
+          value={assignedTo}
+          onChange={setAssignedTo}
           disabled={loading}
         />
 

@@ -12,18 +12,21 @@ const STATUS_BADGE: Record<string, string> = {
   pending: "bg-amber-50 text-amber-800 ring-amber-200",
   approved: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   rejected: "bg-red-50 text-red-700 ring-red-200",
+  revision_requested: "bg-orange-50 text-orange-700 ring-orange-200",
 };
 
 const STATUS_BAR: Record<string, string> = {
   pending: "bg-amber-400",
   approved: "bg-emerald-500",
   rejected: "bg-[#E5252A]",
+  revision_requested: "bg-orange-500",
 };
 
 const STATUS_LABEL: Record<string, string> = {
   pending: "Pending",
   approved: "Approved",
   rejected: "Rejected",
+  revision_requested: "Needs revision",
 };
 
 function formatDate(iso: string) {
@@ -118,6 +121,11 @@ export default function ProposalsPanel({
               <p className="mt-1 text-[13px] text-[#7A7F87]">
                 Submitted by {submitterName} · {formatDate(proposal.created_at)}
               </p>
+              {proposal.status === "revision_requested" && (
+                <p className="mt-2.5 text-[13px] text-[#3A3A3F]">
+                  Sent back for changes. <span className="font-bold">{submitterName}</span> needs to revise and resubmit.
+                </p>
+              )}
               {proposal.status === "pending" && awaitingRole && (
                 <p className="mt-2.5 flex flex-wrap items-center gap-2 text-[13px] text-[#3A3A3F]">
                   <span>

@@ -31,7 +31,7 @@ export function routeStages(
     isActive: index === activeIndex,
     isLocked: activeIndex !== -1 && index > activeIndex,
     startedAt:
-      index === 0 ? proposal.created_at : sorted[index - 1]?.approved_at ?? null,
+      index === 0 ? proposal.resubmitted_at ?? proposal.created_at : sorted[index - 1]?.approved_at ?? null,
   }));
 }
 

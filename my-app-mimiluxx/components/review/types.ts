@@ -4,12 +4,13 @@
  * the panel a `ResolveUrl` function. That keeps the panel reusable for any kind of submission.
  */
 
-export type ReviewStatus = "pending" | "approved" | "revision_requested";
+export type ReviewStatus = "pending" | "approved" | "revision_requested" | "rejected";
 
 export const STATUS_LABEL: Record<ReviewStatus, string> = {
   pending: "Pending review",
   approved: "Approved",
   revision_requested: "Needs revision",
+  rejected: "Rejected",
 };
 
 export type PreviewFile = {
@@ -50,7 +51,7 @@ export type ResolveUrl = (fileId: string, opts?: { download?: boolean }) => Prom
 export type DecisionStatus = Exclude<ReviewStatus, "pending">;
 
 export type ReviewHandlers = {
-  /** Approve or request revision for the whole submission. Throw an Error to show a message. */
+  /** Approve, request revision or reject the whole submission. Throw an Error to show a message. */
   onDecide: (submissionId: string, status: DecisionStatus, feedback: string) => Promise<void>;
   /** Leave a comment without changing the status. */
   onComment: (submissionId: string, text: string) => Promise<void>;

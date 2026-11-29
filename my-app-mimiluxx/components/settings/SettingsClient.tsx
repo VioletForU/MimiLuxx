@@ -37,7 +37,12 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 const NOTIF_ROWS = [
-  { key: "task_updates", label: "Task updates", hint: "Assigned, due soon, approved or returned" },
+  { key: "task_updates", label: "Task updates", hint: "A task is assigned to you, due soon or overdue" },
+  { key: "file_reviews", label: "Reviews of your submissions", hint: "A reviewer approves or requests changes on your files" },
+  { key: "org_updates", label: "Organization updates", hint: "You join a committee or are given a leadership role" },
+  { key: "important_announcements", label: "Important announcements", hint: "High-priority announcements for your organization or committee" },
+  { key: "proposals", label: "Proposals and approvals", hint: "A proposal needs your sign-off, or its decision is made" },
+  { key: "transcript_drafts", label: "Meeting drafts", hint: "Task drafts from a meeting transcript are ready for you to review" },
   { key: "org_announcements", label: "Organization announcements", hint: "News from your organizations" },
   { key: "folder_files", label: "Folder activity", hint: "A committee lead adds a file to your folder" },
 ] as const;

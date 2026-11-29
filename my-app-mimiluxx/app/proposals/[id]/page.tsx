@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import type { ProposalRevision } from "@/lib/types/proposal";
 import ApprovalTracker from "./ApprovalTracker";
 
 type Params = { params: Promise<{ id: string }> };
@@ -9,6 +10,7 @@ const STATUS_BADGE: Record<string, string> = {
   pending: "bg-yellow-100 text-yellow-800",
   approved: "bg-green-100 text-green-800",
   rejected: "bg-red-100 text-red-800",
+  revision_requested: "bg-orange-100 text-orange-800",
 };
 
 export default async function ProposalDetailPage({ params }: Params) {
@@ -37,7 +39,17 @@ export default async function ProposalDetailPage({ params }: Params) {
     .eq("proposal_id", id)
     .order("stage_order", { ascending: true });
 
-  const approverIds = [...new Set((stages ?? []).map((s) => s.approved_by).filter(Boolean))] as string[];
+  // Every time an approver sent it back (empty until 020_reject_revisions_announce_all.sql has run).
+  const { data: revisionRows } = await supabase
+    .from("proposal_revision_log")
+    .select("*")
+    .eq("proposal_id", id)
+    .order("round", { ascending: true });
+  const revisions = (revisionRows ?? []) as ProposalRevision[];
+
+  const approverIds = [
+    ...new Set([...(stages ?? []).map((s) => s.approved_by), ...revisions.map((r) => r.requested_by)].filter(Boolean)),
+  ] as string[];
   const { data: people } = await supabase
     .from("profiles")
     .select("id, full_name, email, role")
@@ -86,6 +98,8 @@ export default async function ProposalDetailPage({ params }: Params) {
           submitterRole={submitter?.role ?? "Member"}
           approverNames={approverNames}
           statusBadgeClass={STATUS_BADGE[proposal.status]}
+          isAuthor={proposal.submitted_by === user.id}
+          revisions={revisions}
         />
       </main>
     </div>

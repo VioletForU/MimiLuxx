@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getTaskPriority } from "@/lib/priority";
 import TaskScopeField, { type ScopeOrg } from "../../TaskScopeField";
+import TaskAssigneeField, { type AssigneeOption } from "../../TaskAssigneeField";
 
 const BASE_STATUSES = [
   { value: "todo", label: "To do", dot: "bg-[#8F9499]" },
@@ -56,7 +57,13 @@ function Spinner() {
   );
 }
 
-export default function EditTaskForm({ organizations = [] }: { organizations?: ScopeOrg[] }) {
+export default function EditTaskForm({
+  organizations = [],
+  assigneesByOrg = {},
+}: {
+  organizations?: ScopeOrg[];
+  assigneesByOrg?: Record<string, AssigneeOption[]>;
+}) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
 
@@ -66,6 +73,8 @@ export default function EditTaskForm({ organizations = [] }: { organizations?: S
   const [dueDate, setDueDate] = useState("");
   // "" = just me, otherwise the id of the organization this task is for.
   const [organizationId, setOrganizationId] = useState("");
+  // "" = nobody, otherwise the user id of the member the task is assigned to.
+  const [assignedTo, setAssignedTo] = useState("");
   // Only the person who created a task can change who it's for.
   const [isOwner, setIsOwner] = useState(true);
   const [sharedWith, setSharedWith] = useState<string | null>(null);
@@ -91,6 +100,7 @@ export default function EditTaskForm({ organizations = [] }: { organizations?: S
         }
         const t = result.task;
         setOrganizationId(t.organization_id ?? "");
+        setAssignedTo(t.assigned_to ?? "");
         setIsOwner(result.is_owner !== false);
         setSharedWith(t.organization_id ? (result.organization_name ?? "this organization") : null);
         setTitle(t.title);
@@ -132,6 +142,7 @@ export default function EditTaskForm({ organizations = [] }: { organizations?: S
           due_date: dueDate,
           // Only the owner may re-file a task, so only send it for them.
           ...(isOwner ? { organization_id: organizationId || null } : {}),
+          assigned_to: organizationId && assignedTo ? assignedTo : null,
         }),
       });
       const result = await res.json();
@@ -234,9 +245,19 @@ export default function EditTaskForm({ organizations = [] }: { organizations?: S
         <TaskScopeField
           organizations={organizations}
           value={organizationId}
-          onChange={setOrganizationId}
+          onChange={(id) => {
+            setOrganizationId(id);
+            setAssignedTo("");
+          }}
           disabled={saving}
           lockedLabel={isOwner ? null : sharedWith}
+        />
+
+        <TaskAssigneeField
+          options={organizationId ? assigneesByOrg[organizationId] : undefined}
+          value={assignedTo}
+          onChange={setAssignedTo}
+          disabled={saving}
         />
 
         <fieldset>
