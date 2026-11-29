@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import PageFrame from "@/components/app_navigation/PageFrame";
 import FolderCard from "@/components/folders/FolderCard";
@@ -40,6 +41,18 @@ export default async function CommitteeFoldersPage({ params }: Params) {
       backHref={`/orgs/${org.slug}/folders`}
       backLabel={`Back to ${org.name}`}
     >
+      {leads && roster.length > 0 && (
+        <div className="mb-6">
+          <Link
+            href={`/orgs/${org.slug}/folders/${committee.id}/review`}
+            className="inline-flex items-center gap-2 rounded-full bg-[#111111] px-5 py-2.5 text-sm font-bold text-white no-underline transition hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5252A] focus-visible:ring-offset-2"
+          >
+            Review submissions
+          </Link>
+          <p className="mt-2 text-[13px] text-[#7A7F87]">Preview every member&apos;s files side by side and step through them quickly.</p>
+        </div>
+      )}
+
       {roster.length === 0 ? (
         <p className="rounded-2xl bg-[#F6F6F6] px-5 py-6 text-sm text-[#6b6b6b]">
           No members in this committee yet.
