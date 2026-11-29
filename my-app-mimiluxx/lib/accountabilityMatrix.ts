@@ -12,16 +12,18 @@ export type MatrixRow = {
   last_activity: string | null;
 };
 
-/** Per-committee task counts for one organization (what the signed-in person may see). */
+/**
+ * Per-committee counts of ORGANIZATION tasks for one organization. The database
+ * (get_accountability_matrix in 018) decides which committees the signed-in person
+ * may see: leadership gets all, a committee head gets the ones they lead.
+ */
 export async function loadAccountabilityMatrix(
   orgId: string
 ): Promise<{ rows: MatrixRow[]; error: string | null }> {
   const supabase = await createClient();
-
   const { data, error } = await supabase.rpc("get_accountability_matrix", {
     p_org: orgId,
   });
-
   if (error) return { rows: [], error: error.message };
 
   const rows = ((data ?? []) as Record<string, unknown>[]).map((r) => ({
@@ -35,6 +37,5 @@ export async function loadAccountabilityMatrix(
     overdue: Number(r.overdue),
     last_activity: (r.last_activity as string | null) ?? null,
   }));
-
   return { rows, error: null };
 }
