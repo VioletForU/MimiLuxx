@@ -30,7 +30,9 @@ export default async function MatrixPage({ params }: Params) {
   const { slug } = await params;
   const { org, access, loadError } = await loadOrgContext(slug);
 
-  const canView = isLeadership(access) || access.role === "Committee Head";
+  // Same rule as get_accountability_matrix() in 018: leadership, or the head of at
+  // least one committee (the database only returns the committees they lead).
+  const canView = isLeadership(access) || access.headOfIds.length > 0;
 
   const { rows, error } = canView
     ? await loadAccountabilityMatrix(org.id)
