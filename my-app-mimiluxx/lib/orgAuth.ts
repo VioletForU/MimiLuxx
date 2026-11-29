@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { ORG_MANAGER_ROLES } from "@/lib/types/roles";
+import { loadCommitteeStanding } from "@/lib/orgMemberships";
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -21,7 +22,7 @@ export async function getOrgActor(organizationId: string) {
   const [{ data: membership }, { data: profile }] = await Promise.all([
     supabase
       .from("organization_members")
-      .select("role, committee_id")
+      .select("id, role, committee_id")
       .eq("organization_id", organizationId)
       .eq("user_id", user.id)
       .maybeSingle(),
@@ -30,10 +31,21 @@ export async function getOrgActor(organizationId: string) {
 
   const isAdmin = profile?.role === "Admin";
   const role = (membership?.role as string | undefined) ?? null;
-  const committeeId = (membership?.committee_id as string | null | undefined) ?? null;
+  const standing = membership
+    ? (
+        await loadCommitteeStanding(supabase, user.id, [
+          {
+            organization_id: organizationId,
+            role: membership.role as string,
+            committee_id: (membership.committee_id as string | null) ?? null,
+          },
+        ])
+      ).get(organizationId)
+    : undefined;
+  const headOfIds = standing?.headOfIds ?? [];
   const isManager = isAdmin || (!!role && (ORG_MANAGER_ROLES as string[]).includes(role));
 
-  return { supabase, user, isAdmin, role, committeeId, isManager };
+  return { supabase, user, isAdmin, role, headOfIds, isManager };
 }
 
 /** President, Adviser (Coordinator) or Admin. */
@@ -47,7 +59,7 @@ export async function requireOrgManager(organizationId: string) {
 export async function requireCommitteeEditor(organizationId: string, committeeId: string) {
   if (!UUID_RE.test(committeeId)) throw new Error("Invalid committee id");
   const actor = await getOrgActor(organizationId);
-  const isHead = actor.role === "Committee Head" && actor.committeeId === committeeId;
+  const isHead = actor.headOfIds.includes(committeeId);
   if (!actor.isManager && !isHead) throw new Error("Forbidden");
   return actor;
 }

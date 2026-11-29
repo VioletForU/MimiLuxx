@@ -1,9 +1,10 @@
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { AdminCommittee, OrgMember } from "@/lib/types/admin";
+import type { AdminCommittee } from "@/lib/types/admin";
 import type { OrgProfile } from "@/lib/types/orgHub";
 import { isOrgManager, type OrgAccess } from "@/lib/orgAccess";
+import { loadCommitteeStanding, normalizeRoster } from "@/lib/orgMemberships";
 
 const ORG_COLUMNS = "id, name, slug, description, banner_url, logo_url, accent_color";
 
@@ -64,7 +65,7 @@ export const getOrgHub = cache(async (slug: string) => {
   const [{ data: membership }, { data: profile }, committeesRes, rosterRes] = await Promise.all([
     supabase
       .from("organization_members")
-      .select("role, committee_id")
+      .select("id, role, committee_id")
       .eq("organization_id", org.id)
       .eq("user_id", user.id)
       .maybeSingle(),
@@ -77,11 +78,24 @@ export const getOrgHub = cache(async (slug: string) => {
   // Only people in the organization (or an Admin) may look inside it.
   if (!membership && !isAdmin) redirect("/unauthorized");
 
+  const standing = membership
+    ? (
+        await loadCommitteeStanding(supabase, user.id, [
+          {
+            organization_id: org.id,
+            role: membership.role as string,
+            committee_id: (membership.committee_id as string | null) ?? null,
+          },
+        ])
+      ).get(org.id)
+    : undefined;
+
   const access: OrgAccess = {
     userId: user.id,
     isAdmin,
     role: (membership?.role as string | undefined) ?? null,
-    committeeId: (membership?.committee_id as string | null | undefined) ?? null,
+    committeeIds: standing?.committeeIds ?? [],
+    headOfIds: standing?.headOfIds ?? [],
   };
 
   return {
@@ -91,7 +105,7 @@ export const getOrgHub = cache(async (slug: string) => {
     access,
     canManage: isOrgManager(access),
     committees: (committeesRes.data ?? []) as AdminCommittee[],
-    members: (rosterRes.data ?? []) as OrgMember[],
+    members: normalizeRoster(rosterRes.data as Parameters<typeof normalizeRoster>[0]),
     setupNeeded,
     loadError: committeesRes.error?.message ?? rosterRes.error?.message ?? null,
   };

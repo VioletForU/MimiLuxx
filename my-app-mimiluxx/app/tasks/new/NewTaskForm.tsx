@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { getTaskPriority } from "@/lib/priority";
+import TaskScopeField, { type ScopeOrg } from "../TaskScopeField";
 
 const STATUSES = [
   { value: "todo", label: "To do", dot: "bg-[#8F9499]" },
@@ -51,19 +52,29 @@ function Spinner() {
   );
 }
 
-export default function NewTaskForm() {
+export default function NewTaskForm({
+  organizations = [],
+  defaultOrganizationId = "",
+}: {
+  organizations?: ScopeOrg[];
+  defaultOrganizationId?: string;
+}) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<string>("todo");
   const [dueDate, setDueDate] = useState("");
+  // "" = just me, otherwise the id of the organization this task is for.
+  const [organizationId, setOrganizationId] = useState(defaultOrganizationId);
   const [titleError, setTitleError] = useState("");
   const [serverError, setServerError] = useState("");
   const [createdTitle, setCreatedTitle] = useState("");
+  const [createdFor, setCreatedFor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
 
   const priority = getTaskPriority(dueDate || null, status);
   const statusInfo = STATUSES.find((s) => s.value === status) ?? STATUSES[0];
+  const orgName = organizations.find((o) => o.id === organizationId)?.name ?? null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -86,6 +97,7 @@ export default function NewTaskForm() {
           description,
           status,
           due_date: dueDate,
+          organization_id: organizationId || null,
         }),
       });
       const result = await res.json();
@@ -96,6 +108,7 @@ export default function NewTaskForm() {
       }
 
       setCreatedTitle(title.trim());
+      setCreatedFor(orgName);
       setTitle("");
       setDescription("");
       setStatus("todo");
@@ -118,7 +131,9 @@ export default function NewTaskForm() {
           >
             <div className="min-w-0">
               <p className="text-sm font-extrabold text-[#111]">Task created</p>
-              <p className="truncate text-xs text-[#555]">&ldquo;{createdTitle}&rdquo; was added to your list.</p>
+              <p className="truncate text-xs text-[#555]">
+                &ldquo;{createdTitle}&rdquo; was added {createdFor ? `to ${createdFor}'s tasks` : "to your list"}.
+              </p>
             </div>
             <Link href="/dashboard" className="text-xs font-bold text-[#E5252A] no-underline hover:underline">
               View on dashboard →
@@ -173,6 +188,13 @@ export default function NewTaskForm() {
             disabled={loading}
           />
         </div>
+
+        <TaskScopeField
+          organizations={organizations}
+          value={organizationId}
+          onChange={setOrganizationId}
+          disabled={loading}
+        />
 
         <fieldset>
           <legend className="label">Status</legend>
@@ -286,6 +308,10 @@ export default function NewTaskForm() {
                 <div>
                   <dt className="text-[#888888]">Due</dt>
                   <dd className="mt-1 font-bold text-white">{dueDate ? formatDue(dueDate) : "No due date"}</dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-[#888888]">For</dt>
+                  <dd className="mt-1 truncate font-bold text-white">{orgName ?? "Just you"}</dd>
                 </div>
               </dl>
             </div>

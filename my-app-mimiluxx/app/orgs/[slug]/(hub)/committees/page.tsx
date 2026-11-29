@@ -19,7 +19,7 @@ export default async function OrgCommitteesPage({ params }: Params) {
       canManage={canManage}
       editableIds={committees.filter((c) => canEditCommittee(access, c.id)).map((c) => c.id)}
       openableIds={committees.filter((c) => canOpenCommittee(access, c.id)).map((c) => c.id)}
-      myCommitteeId={access.committeeId}
+      myCommitteeIds={access.committeeIds}
     />
   );
 }

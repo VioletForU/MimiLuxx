@@ -18,26 +18,47 @@ export default async function TasksPage() {
   }
 
   const COLS = "id, title, description, status, due_date, created_at";
-  // Ask for attachment counts too; if the attachments table doesn't exist yet (migration 006
-  // not run), fall back to the plain query so the task list still works.
-  const withCounts = await supabase
-    .from("tasks")
-    .select(`${COLS}, task_attachments(count)`)
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false });
+  // Ask for the richest version first and fall back if a migration hasn't been run yet:
+  // organization_id comes from 016, the attachment count from 006. The list works either way.
+  const attempts = [
+    `${COLS}, organization_id, task_attachments(count)`,
+    `${COLS}, organization_id`,
+    `${COLS}, task_attachments(count)`,
+    COLS,
+  ];
 
-  let rows: BoardTask[];
+  let raw: Record<string, unknown>[] = [];
   let loadError: string | null = null;
-  if (!withCounts.error) {
-    rows = (withCounts.data ?? []).map((r) => {
-      const { task_attachments, ...task } = r as unknown as BoardTask & { task_attachments?: { count: number }[] };
-      return { ...task, attachment_count: task_attachments?.[0]?.count ?? 0 };
-    });
-  } else {
-    const plain = await supabase.from("tasks").select(COLS).eq("user_id", user.id).order("created_at", { ascending: false });
-    rows = (plain.data ?? []) as BoardTask[];
-    loadError = plain.error?.message ?? null;
+  for (const select of attempts) {
+    const res = await supabase
+      .from("tasks")
+      .select(select)
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
+    if (!res.error) {
+      raw = (res.data ?? []) as unknown as Record<string, unknown>[];
+      loadError = null;
+      break;
+    }
+    loadError = res.error.message;
   }
+
+  // Names for the organizations these tasks belong to.
+  const orgIds = Array.from(new Set(raw.map((r) => r.organization_id as string | null | undefined).filter((id): id is string => !!id)));
+  const orgNames = new Map<string, string>();
+  if (orgIds.length > 0) {
+    const { data: orgs } = await supabase.from("organizations").select("id, name").in("id", orgIds);
+    for (const o of orgs ?? []) orgNames.set(o.id as string, o.name as string);
+  }
+
+  const rows: BoardTask[] = raw.map((r) => {
+    const { task_attachments, ...task } = r as unknown as BoardTask & { task_attachments?: { count: number }[] };
+    return {
+      ...task,
+      attachment_count: task_attachments?.[0]?.count ?? 0,
+      organization_name: task.organization_id ? orgNames.get(task.organization_id) ?? "Organization" : null,
+    };
+  });
 
   return (
     <TaskBoard

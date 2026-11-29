@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { removeMember, updateMember } from "@/app/actions/org";
+import { removeMember, setMemberCommittees, updateMember } from "@/app/actions/org";
 import { ORG_ASSIGNABLE_ROLES, type UserRole } from "@/lib/types/roles";
 import type { AdminCommittee, OrgMember } from "@/lib/types/admin";
 import { initials } from "@/app/admin/ui";
@@ -10,6 +10,7 @@ import InviteDialog from "./InviteDialog";
 import type { OrgInviteLink } from "@/lib/types/orgHub";
 import type { OrgInvite } from "@/lib/types/admin";
 import { Flash, useRun } from "./useRun";
+import type { OrgActionResult } from "@/lib/types/admin";
 import {
   ROLE_RANK, btnAccent, btnDark, btnGhostDanger, btnOutline, btnSmall, fieldLabel, inputClass, orgRoleLabel, roleChipClass, selectClass,
 } from "./ui";
@@ -46,7 +47,7 @@ export default function MemberDirectory({
     return members
       .filter((m) => {
         if (roleFilter && m.role !== roleFilter) return false;
-        if (committeeFilter === "none" ? m.committee_id !== null : committeeFilter && m.committee_id !== committeeFilter) return false;
+        if (committeeFilter === "none" ? m.committee_ids.length > 0 : committeeFilter && !m.committee_ids.includes(committeeFilter)) return false;
         if (!q) return true;
         return [m.full_name, m.username, m.email].some((v) => v?.toLowerCase().includes(q));
       })
@@ -128,8 +129,17 @@ export default function MemberDirectory({
                   {m.email && <p className="truncate text-xs text-[#6b6b6b]">{m.email}</p>}
                 </div>
                 <span className={roleChipClass(m.role)}>{orgRoleLabel(m.role)}</span>
-                <span className="w-36 truncate text-sm text-[#404040]">
-                  {m.committee_id ? committeeName.get(m.committee_id) ?? "—" : <span className="text-neutral-400">No committee</span>}
+                <span className="flex w-52 flex-wrap gap-1 text-sm text-[#404040]">
+                  {m.committee_ids.length === 0 ? (
+                    <span className="text-neutral-400">No committee</span>
+                  ) : (
+                    m.committee_ids.map((id) => (
+                      <span key={id} className="rounded-full bg-[#F6F6F6] px-2.5 py-0.5 text-xs font-semibold">
+                        {committeeName.get(id) ?? "—"}
+                        {m.head_of.includes(id) && <span className="text-[var(--org-accent-text)]"> · head</span>}
+                      </span>
+                    ))
+                  )}
                 </span>
                 {canManage && (
                   <span className="w-16 text-right">
@@ -183,18 +193,54 @@ function EditMemberDialog({
 }) {
   const { busy, notice, run } = useRun();
   const [role, setRole] = useState<UserRole>(member?.role ?? "Member");
-  const [committeeId, setCommitteeId] = useState(member?.committee_id ?? "");
+  // committee id -> does this person lead it? (present = they belong to it)
+  const [picked, setPicked] = useState<Map<string, boolean>>(
+    () => new Map((member?.committee_ids ?? []).map((id) => [id, member?.head_of.includes(id) ?? false]))
+  );
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   if (!member) return <Modal open={false} onClose={onClose} title="Edit member">{null}</Modal>;
   const name = member.full_name || member.username || member.email || "this member";
-  const needsCommittee = role === "Committee Head" && !committeeId;
-  const unchanged = role === member.role && (committeeId || null) === member.committee_id;
+
+  // "Committee Head" follows from leading a committee, so it isn't a role you pick here.
+  const isHeadNow = member.role === "Committee Head";
+  const canLead = role === "Member" || role === "Committee Head";
+  const roleChanged = !isHeadNow && role !== member.role;
+  const before = new Map(member.committee_ids.map((id) => [id, member.head_of.includes(id)] as [string, boolean]));
+  const committeesChanged =
+    picked.size !== before.size || Array.from(picked).some(([id, head]) => !before.has(id) || before.get(id) !== head);
+  const unchanged = !roleChanged && !committeesChanged;
+
+  function toggleMember(id: string, on: boolean) {
+    setPicked((prev) => {
+      const next = new Map(prev);
+      if (on) next.set(id, false);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function toggleHead(id: string, on: boolean) {
+    setPicked((prev) => new Map(prev).set(id, on));
+  }
 
   function save() {
     run(
       "save",
-      () => updateMember(organizationId, member!.id, { role, committeeId: committeeId || null }),
+      async (): Promise<OrgActionResult> => {
+        if (roleChanged) {
+          const r = await updateMember(organizationId, member!.id, { role });
+          if (!r.ok) return r;
+        }
+        if (committeesChanged) {
+          return setMemberCommittees(
+            organizationId,
+            member!.id,
+            Array.from(picked).map(([committeeId, isHead]) => ({ committeeId, isHead: canLead && isHead }))
+          );
+        }
+        return { ok: true };
+      },
       "Member updated.",
       onClose
     );
@@ -202,35 +248,72 @@ function EditMemberDialog({
 
   return (
     <Modal open onClose={onClose} title={`Edit ${name}`}>
-      <div className="space-y-4">
+      <div className="space-y-5">
         <div>
           <label htmlFor="edit-role" className={fieldLabel}>Role in this organization</label>
           <select
             id="edit-role"
             value={role}
-            disabled={isSelf}
+            disabled={isSelf || isHeadNow}
             onChange={(e) => setRole(e.target.value as UserRole)}
             className={`${selectClass} w-full`}
           >
-            {ORG_ASSIGNABLE_ROLES.map((r) => (
-              <option key={r} value={r}>{orgRoleLabel(r)}</option>
-            ))}
+            {isHeadNow ? (
+              <option value="Committee Head">{orgRoleLabel("Committee Head")}</option>
+            ) : (
+              ORG_ASSIGNABLE_ROLES.filter((r) => r !== "Committee Head").map((r) => (
+                <option key={r} value={r}>{orgRoleLabel(r)}</option>
+              ))
+            )}
           </select>
           {isSelf && <p className="mt-1.5 text-[13px] text-[#6b6b6b]">You can&apos;t change your own role.</p>}
-          {role === "Committee Head" && !isSelf && (
-            <p className="mt-1.5 text-[13px] text-[#6b6b6b]">The current head of that committee goes back to Member.</p>
+          {isHeadNow && !isSelf && (
+            <p className="mt-1.5 text-[13px] text-[#6b6b6b]">
+              They are a Committee Head because they lead a committee. Untick &ldquo;Head&rdquo; below to change that.
+            </p>
           )}
         </div>
-        <div>
-          <label htmlFor="edit-committee" className={fieldLabel}>Committee</label>
-          <select id="edit-committee" value={committeeId} onChange={(e) => setCommitteeId(e.target.value)} className={`${selectClass} w-full`}>
-            <option value="">No committee</option>
-            {committees.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-          {needsCommittee && <p role="alert" className="mt-1.5 text-[13px] font-semibold text-red-700">A Committee Head needs a committee. Choose one.</p>}
-        </div>
+
+        <fieldset>
+          <legend className={fieldLabel}>Committees</legend>
+          {committees.length === 0 ? (
+            <p className="text-sm text-[#6b6b6b]">This organization has no committees yet.</p>
+          ) : (
+            <ul className="space-y-2">
+              {committees.map((c) => {
+                const inIt = picked.has(c.id);
+                return (
+                  <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-200 px-4 py-2.5">
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={inIt}
+                        onChange={(e) => toggleMember(c.id, e.target.checked)}
+                        className="size-4 accent-[var(--org-accent)]"
+                      />
+                      <span className="truncate text-sm font-semibold">{c.name}</span>
+                    </label>
+                    <label className={`flex items-center gap-2 text-[13px] ${inIt && canLead ? "cursor-pointer" : "cursor-not-allowed opacity-40"}`}>
+                      <input
+                        type="checkbox"
+                        checked={inIt && canLead && picked.get(c.id) === true}
+                        disabled={!inIt || !canLead}
+                        onChange={(e) => toggleHead(c.id, e.target.checked)}
+                        className="size-4 accent-[var(--org-accent)]"
+                      />
+                      Head
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <p className="mt-2 text-[13px] text-[#6b6b6b]">
+            A person can belong to several committees and lead some of them. Each committee has one head, so making this
+            person head replaces the current one.
+            {!canLead && " Only members can lead a committee."}
+          </p>
+        </fieldset>
 
         <Flash notice={notice} />
 
@@ -256,7 +339,7 @@ function EditMemberDialog({
           )}
           <span className="ml-auto flex gap-2">
             <button type="button" onClick={onClose} className={btnOutline}>Cancel</button>
-            <button type="button" onClick={save} disabled={busy === "save" || needsCommittee || unchanged} className={btnDark}>
+            <button type="button" onClick={save} disabled={busy === "save" || unchanged} className={btnDark}>
               {busy === "save" ? "Saving…" : "Save changes"}
             </button>
           </span>

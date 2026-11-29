@@ -53,9 +53,9 @@ export default async function OrgFoldersPage({ params }: Params) {
       ) : (
         <div className="grid grid-cols-2 gap-5 md:grid-cols-3 xl:grid-cols-4">
           {committees.map((c) => {
-            const count = members.filter((m) => m.committee_id === c.id).length;
+            const count = members.filter((m) => m.committee_ids.includes(c.id)).length;
             const open = canOpenCommittee(access, c.id);
-            const mine = access.committeeId === c.id;
+            const mine = access.committeeIds.includes(c.id);
             return (
               <FolderCard
                 key={c.id}

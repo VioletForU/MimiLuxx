@@ -19,10 +19,10 @@ export default async function CommitteeFoldersPage({ params }: Params) {
   if (!canOpenCommittee(access, committee.id)) redirect(`/orgs/${org.slug}/folders`);
 
   const roster = members
-    .filter((m) => m.committee_id === committee.id)
+    .filter((m) => m.committee_ids.includes(committee.id))
     // Your own folder first, then committee heads, then everyone else by name.
     .sort((a, b) => {
-      const rank = (m: (typeof members)[number]) => (m.user_id === access.userId ? 0 : m.role === "Committee Head" ? 1 : 2);
+      const rank = (m: (typeof members)[number]) => (m.user_id === access.userId ? 0 : m.head_of.includes(committee.id) ? 1 : 2);
       return rank(a) - rank(b) || displayName(a).localeCompare(displayName(b));
     });
 
@@ -66,7 +66,7 @@ export default async function CommitteeFoldersPage({ params }: Params) {
               <FolderCard
                 key={m.id}
                 name={mine ? `${displayName(m)} (you)` : displayName(m)}
-                caption={m.role}
+                caption={m.head_of.includes(committee.id) ? "Committee Head" : m.role === "Committee Head" ? "Member" : m.role}
                 href={open ? `/orgs/${org.slug}/folders/${committee.id}/${m.user_id}` : undefined}
                 lockedReason="Only committee leads can open other members' folders."
                 highlight={mine}

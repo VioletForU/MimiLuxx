@@ -26,7 +26,7 @@ export default function CommitteeBoard({
   canManage,
   editableIds,
   openableIds,
-  myCommitteeId,
+  myCommitteeIds,
 }: {
   organizationId: string;
   orgSlug: string;
@@ -37,7 +37,7 @@ export default function CommitteeBoard({
   editableIds: string[];
   /** Committees whose member folders this person may open. */
   openableIds: string[];
-  myCommitteeId: string | null;
+  myCommitteeIds: string[];
 }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const atLimit = committees.length >= MAX_COMMITTEES_PER_ORGANIZATION;
@@ -63,9 +63,9 @@ export default function CommitteeBoard({
       ) : (
         <ul className="mt-4 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {committees.map((c) => {
-            const roster = members.filter((m) => m.committee_id === c.id);
-            const heads = roster.filter((m) => m.role === "Committee Head");
-            const mine = myCommitteeId === c.id;
+            const roster = members.filter((m) => m.committee_ids.includes(c.id));
+            const heads = roster.filter((m) => m.head_of.includes(c.id));
+            const mine = myCommitteeIds.includes(c.id);
             return (
               <li key={c.id} className={`${widget} flex flex-col ${mine ? "ring-2 ring-[var(--org-accent)]" : ""}`}>
                 <div className="flex items-start justify-between gap-2">
@@ -175,13 +175,11 @@ function ManageCommittee({
   const [addPick, setAddPick] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const roster = members.filter((m) => m.committee_id === committee.id);
-  const head = roster.find((m) => m.role === "Committee Head") ?? null;
-  // Heads: members who aren't officers. Add list: people with no committee yet (a manager could also move others in from the Members tab).
+  const roster = members.filter((m) => m.committee_ids.includes(committee.id));
+  const head = roster.find((m) => m.head_of.includes(committee.id)) ?? null;
+  // Heads: plain members (including people who lead other committees). Add list: anyone not in this committee yet.
   const headChoices = members.filter((m) => (m.role === "Member" || m.role === "Committee Head") && m.id !== head?.id);
-  const addChoices = members.filter(
-    (m) => m.committee_id === null && m.role !== "President" && (canManage || m.role === "Member")
-  );
+  const addChoices = members.filter((m) => m.role !== "President" && !m.committee_ids.includes(committee.id));
   const detailsChanged = name.trim() !== committee.name || about.trim() !== (committee.description ?? "");
 
   return (
@@ -221,7 +219,7 @@ function ManageCommittee({
               <option value="">Choose a member…</option>
               {headChoices.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {nameOf(m)}{m.role === "Committee Head" ? " (heads another committee)" : ""}
+                  {nameOf(m)}{m.head_of.length > 0 ? ` (leads ${m.head_of.length} other)` : ""}
                 </option>
               ))}
             </select>
@@ -244,13 +242,13 @@ function ManageCommittee({
         ) : (
           <ul className="space-y-2">
             {roster.map((m) => {
-              const isHead = m.role === "Committee Head";
+              const isHead = m.head_of.includes(committee.id);
               return (
                 <li key={m.id} className={`${rowCard} flex items-center gap-3 border border-neutral-200`}>
                   <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#111111] text-xs font-extrabold text-white" aria-hidden="true">{initials(nameOf(m))}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{nameOf(m)}</span>
-                    <span className="text-xs text-[#6b6b6b]">{orgRoleLabel(m.role)}</span>
+                    <span className="text-xs text-[#6b6b6b]">{isHead ? "Committee head" : orgRoleLabel(m.role === "Committee Head" ? "Member" : m.role)}</span>
                   </span>
                   {(!isHead || canManage) && (
                     <button type="button" disabled={busy === `r-${m.id}`} onClick={() => run(`r-${m.id}`, () => removeCommitteeMember(organizationId, committee.id, m.id), "Member removed from the committee.")} className={btnGhostDanger} aria-label={`Remove ${nameOf(m)} from ${committee.name}`}>
@@ -266,14 +264,14 @@ function ManageCommittee({
         <div className="flex flex-wrap gap-2 pt-1">
           <label className="sr-only" htmlFor="c-add-pick">Add a member</label>
           <select id="c-add-pick" value={addPick} onChange={(e) => setAddPick(e.target.value)} className={`${selectClass} min-w-[220px] flex-1`}>
-            <option value="">{addChoices.length ? "Add a member…" : "Everyone is already in a committee"}</option>
+            <option value="">{addChoices.length ? "Add a member…" : "Everyone is already in this committee"}</option>
             {addChoices.map((m) => <option key={m.id} value={m.id}>{nameOf(m)}</option>)}
           </select>
           <button type="button" disabled={!addPick || busy === "add"} onClick={() => run("add", () => addCommitteeMember(organizationId, committee.id, addPick), "Member added.", () => setAddPick(""))} className={btnDark}>
             Add
           </button>
         </div>
-        <p className={helpText}>Only people who aren&apos;t in a committee yet are listed. {canManage ? "To move someone between committees, edit them on the Members tab." : ""}</p>
+        <p className={helpText}>People can belong to several committees. Adding someone here doesn&apos;t take them out of their others.</p>
       </section>
 
       {canManage && (

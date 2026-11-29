@@ -22,7 +22,7 @@ export default async function MemberFolderPage({ params, searchParams }: Params)
   if (!committee) notFound();
   if (!canOpenCommittee(access, committee.id)) redirect(`/orgs/${org.slug}/folders`);
 
-  const owner = members.find((m) => m.user_id === memberId && m.committee_id === committee.id);
+  const owner = members.find((m) => m.user_id === memberId && m.committee_ids.includes(committee.id));
   if (!owner) notFound();
 
   // Plain members can only open their own folder.
