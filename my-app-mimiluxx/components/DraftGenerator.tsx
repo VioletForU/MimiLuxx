@@ -82,6 +82,14 @@ const s = {
   } as const,
 };
 
+function formatDue(value: string) {
+  return new Date(`${value}T00:00:00`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 export default function DraftGenerator({
   organizationId,
   committeeNames = {},
@@ -89,6 +97,7 @@ export default function DraftGenerator({
 }: Props) {
   const [transcript, setTranscript] = useState("");
   const [loading, setLoading] = useState(false);
+  // A draft id while one is being reviewed, "all" during a bulk action.
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -97,12 +106,12 @@ export default function DraftGenerator({
   const load = useCallback(async () => {
     try {
       const res = await fetch(
-  `/api/drafts?organization_id=${organizationId}&status=pending%20review`
-);
+        `/api/drafts?organization_id=${organizationId}&status=pending%20review`
+      );
       const data = await res.json().catch(() => ({}));
       if (res.ok) setDrafts(data.drafts ?? []);
     } catch {
-      
+      /* the list just stays as it was */
     }
   }, [organizationId]);
 
@@ -135,43 +144,54 @@ export default function DraftGenerator({
     }
   }
 
+  // Creates the real task for a draft. Returns an error message, or null on success.
+  async function createTask(d: Draft): Promise<string | null> {
+    const res = await fetch("/api/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: d.title,
+        description: d.description,
+        status: "todo",
+        due_date: d.due_date ?? "",
+        organization_id: organizationId,
+      }),
+    });
+    if (res.ok) return null;
+    const r = await res.json().catch(() => ({}));
+    return r.error ?? "Could not create the task.";
+  }
+
+  // Marks a draft approved or rejected. Returns an error message, or null on success.
+  async function markDraft(d: Draft, action: "approved" | "rejected"): Promise<string | null> {
+    const res = await fetch(`/api/drafts/${d.id}/review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    if (res.ok) return null;
+    const r = await res.json().catch(() => ({}));
+    return r.error ?? "Could not update the draft.";
+  }
+
   async function review(draft: Draft, action: "approved" | "rejected") {
     setBusyId(draft.id);
     setError(null);
     try {
       if (action === "approved") {
-        const created = await fetch("/api/tasks", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: draft.title,
-            description: draft.description,
-            status: "todo",
-            due_date: draft.due_date ?? "",
-            organization_id: organizationId,
-          }),
-        });
-        if (!created.ok) {
-          const r = await created.json().catch(() => ({}));
-          setError(r.error ?? "Could not create the task.");
+        const failed = await createTask(draft);
+        if (failed) {
+          setError(failed);
           return;
         }
       }
-      const res = await fetch(`/api/drafts/${draft.id}/review`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
-      });
-      if (!res.ok) {
-        const r = await res.json().catch(() => ({}));
-        setError(r.error ?? "Could not update the draft.");
+      const failed = await markDraft(draft, action);
+      if (failed) {
+        setError(failed);
         return;
       }
       setDrafts((prev) => prev.filter((d) => d.id !== draft.id));
-      if (action === "approved") {
-        // Refresh so the new task shows up in the task list.
-        window.location.reload();
-      }
+      if (action === "approved") window.location.reload();
     } catch {
       setError("Could not reach the server.");
     } finally {
@@ -179,7 +199,41 @@ export default function DraftGenerator({
     }
   }
 
+  async function reviewAll(action: "approved" | "rejected") {
+    const verb = action === "approved" ? "Approve" : "Reject";
+    if (!window.confirm(`${verb} all ${drafts.length} drafts?`)) return;
+
+    setBusyId("all");
+    setError(null);
+    let createdAny = false;
+    try {
+      for (const d of [...drafts]) {
+        if (action === "approved") {
+          const failed = await createTask(d);
+          if (failed) {
+            setError(`"${d.title}": ${failed}`);
+            return;
+          }
+          createdAny = true;
+        }
+        const failed = await markDraft(d, action);
+        if (failed) {
+          setError(`"${d.title}": ${failed}`);
+          return;
+        }
+        setDrafts((prev) => prev.filter((x) => x.id !== d.id));
+      }
+      if (createdAny) window.location.reload();
+    } catch {
+      setError("Could not reach the server.");
+    } finally {
+      setBusyId(null);
+      if (action === "approved") await load();
+    }
+  }
+
   const tooShort = transcript.trim().length < 20;
+  const busy = busyId !== null;
 
   return (
     <section style={s.card} aria-labelledby="draft-heading">
@@ -228,6 +282,25 @@ export default function DraftGenerator({
           <h3 style={{ fontSize: 16, fontWeight: 800, margin: "28px 0 0" }}>
             Drafts to review ({drafts.length})
           </h3>
+          <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+            <button
+              type="button"
+              style={{ ...s.approve, opacity: busy ? 0.5 : 1 }}
+              disabled={busy}
+              onClick={() => reviewAll("approved")}
+            >
+              {busyId === "all" ? "Working…" : "Approve all"}
+            </button>
+            <button
+              type="button"
+              style={{ ...s.outline, opacity: busy ? 0.5 : 1 }}
+              disabled={busy}
+              onClick={() => reviewAll("rejected")}
+            >
+              Reject all
+            </button>
+          </div>
+
           <ul
             style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "grid", gap: 12 }}
           >
@@ -262,19 +335,8 @@ export default function DraftGenerator({
                       ? (memberNames[d.suggested_assignee_id] ?? "Assignee suggested")
                       : "Needs assignee"}
                   </span>
-                    {d.due_date && (
-                    <span style={s.pill}>
-                      Due{" "}
-                      {new Date(`${d.due_date}T00:00:00`).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
-                    </span>
-                  )}
+                  {d.due_date && <span style={s.pill}>Due {formatDue(d.due_date)}</span>}
                 </div>
-
-                
 
                 {d.source_quote && (
                   <blockquote
@@ -293,16 +355,16 @@ export default function DraftGenerator({
                 <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
                   <button
                     type="button"
-                    style={{ ...s.approve, opacity: busyId === d.id ? 0.5 : 1 }}
-                    disabled={busyId !== null}
+                    style={{ ...s.approve, opacity: busy ? 0.5 : 1 }}
+                    disabled={busy}
                     onClick={() => review(d, "approved")}
                   >
                     {busyId === d.id ? "Working…" : "Approve"}
                   </button>
                   <button
                     type="button"
-                    style={{ ...s.outline, opacity: busyId === d.id ? 0.5 : 1 }}
-                    disabled={busyId !== null}
+                    style={{ ...s.outline, opacity: busy ? 0.5 : 1 }}
+                    disabled={busy}
                     onClick={() => review(d, "rejected")}
                   >
                     Reject

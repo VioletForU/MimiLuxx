@@ -78,7 +78,21 @@ export default async function TasksPage() {
     };
   });
 
-      return (
+
+    const committeeNames: Record<string, string> = {};
+  const memberNames: Record<string, string> = {};
+  if (orgId) {
+    const [c, m] = await Promise.all([
+      supabase.from("committees").select("id, name").eq("organization_id", orgId),
+      supabase.rpc("get_org_members", { p_org: orgId }),
+    ]);
+    for (const x of c.data ?? []) committeeNames[x.id] = x.name;
+    for (const x of (m.data ?? []) as { user_id: string; full_name: string | null }[]) {
+      memberNames[x.user_id] = x.full_name ?? "Member";
+    }
+  }
+
+       return (
     <>
       <TaskBoard
         tasks={rows}
@@ -87,7 +101,11 @@ export default async function TasksPage() {
       />
       <div style={{ maxWidth: 1120, margin: "40px auto", padding: "0 24px" }}>
         {orgId ? (
-          <DraftGenerator organizationId={orgId} />
+          <DraftGenerator
+            organizationId={orgId}
+            committeeNames={committeeNames}
+            memberNames={memberNames}
+          />
         ) : (
           <p>No organization found for this account.</p>
         )}
