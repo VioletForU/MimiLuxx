@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import TaskBoard, { type BoardTask } from "./TaskBoard";
+import DraftGenerator from "@/components/DraftGenerator";
+
 
 export default async function TasksPage() {
   const supabase = await createClient();
@@ -15,6 +17,22 @@ export default async function TasksPage() {
         <Link href="/login" className="underline">Go to login</Link>
       </main>
     );
+  }
+  const { data: membership } = await supabase
+    .from("organization_members")
+    .select("organization_id")
+    .eq("user_id", user.id)
+    .limit(1)
+    .maybeSingle();
+
+  let orgId = membership?.organization_id as string | undefined;
+  if (!orgId) {
+    const { data: anyOrg } = await supabase
+      .from("organizations")
+      .select("id")
+      .limit(1)
+      .maybeSingle();
+    orgId = anyOrg?.id as string | undefined;
   }
 
   const COLS = "id, title, description, status, due_date, created_at";
@@ -60,11 +78,20 @@ export default async function TasksPage() {
     };
   });
 
-  return (
-    <TaskBoard
-      tasks={rows}
-      loadError={loadError}
-      nowIso={new Date().toISOString()}
-    />
+      return (
+    <>
+      <TaskBoard
+        tasks={rows}
+        loadError={loadError}
+        nowIso={new Date().toISOString()}
+      />
+      <div style={{ maxWidth: 1120, margin: "40px auto", padding: "0 24px" }}>
+        {orgId ? (
+          <DraftGenerator organizationId={orgId} />
+        ) : (
+          <p>No organization found for this account.</p>
+        )}
+      </div>
+    </>
   );
 }
