@@ -72,7 +72,7 @@ async function committeeHasHead(supabase: Supabase, committeeId: string, exceptM
 /** The friendly version of "run 016" for when the memberships table is missing. */
 function membershipError(message: string) {
   return /committee_memberships|schema cache/.test(message)
-    ? "Multiple committees aren't set up yet. Run supabase/migrations/016_multi_committee_task_scope.sql."
+    ? "Multiple committees aren't set up yet. Run supabase/migrations/017_multi_committee_task_scope.sql."
     : message;
 }
 
@@ -143,7 +143,7 @@ export async function removeCommittee(organizationId: string, committeeId: strin
     if (!UUID_RE.test(committeeId)) throw new Error("Invalid committee id");
 
     // Its memberships go with it, and the database turns anyone who led only this
-    // committee back into a plain Member (016_multi_committee_task_scope.sql).
+    // committee back into a plain Member (017_multi_committee_task_scope.sql).
     const { error } = await supabase
       .from("committees")
       .delete()
@@ -221,7 +221,9 @@ export async function addCommitteeMember(
     await checkCommittee(supabase, organizationId, committeeId);
 
     const target = await memberRow(supabase, organizationId, memberId);
-    if (target.role === "President") throw new Error("The President can only be changed by an Admin.");
+    if (target.role !== "Member" && target.role !== "Committee Head") {
+      throw new Error("Only members can be added to a committee here. Officers are managed by the President or an Adviser.");
+    }
 
     const { error } = await supabase
       .from("committee_memberships")

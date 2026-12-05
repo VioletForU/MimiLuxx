@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useRouter } from "next/navigation";
+import { completeOnboarding } from "@/app/onboarding/actions";
 
 type Step = { target?: string; title: string; body: string };
 type Rect = { top: number; left: number; width: number; height: number };
@@ -14,15 +16,20 @@ const ALL_STEPS: Step[] = [
   { target: "nav-approvals", title: "Approvals", body: "See which sign-offs are waiting and who is holding them." },
   { target: "nav-notifications", title: "Notifications", body: "Updates about your folders show up here with an unread badge." },
   { target: "nav-settings", title: "Settings", body: "Update your profile, security and notification preferences." },
-  { title: "You're all set!", body: "You can replay this tour anytime from Settings." },
+  { title: "You're all set!", body: "You can replay this tour anytime from Settings → Preferences." },
 ];
 
 const PAD = 8;
-const keyFor = (userId: string) => `mimiluxx:onboarding:${userId}`;
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const find = (t: string) => document.querySelector<HTMLElement>(`[data-tour="${t}"]`);
 
-export default function OnboardingTour({ userId }: { userId: string }) {
+/**
+ * auto   = this is a new account that hasn't finished onboarding (profiles.onboarded_at is null).
+ *          Finishing or skipping saves that to the database, so it never shows again.
+ * replay = opened from Settings (/dashboard?tour=1). Doesn't change anything in the database.
+ */
+export default function OnboardingTour({ auto, replay }: { auto: boolean; replay: boolean }) {
+  const router = useRouter();
   const [steps, setSteps] = useState<Step[]>([]);
   const [active, setActive] = useState(false);
   const [index, setIndex] = useState(0);
@@ -45,27 +52,20 @@ export default function OnboardingTour({ userId }: { userId: string }) {
   }, []);
 
   const finish = useCallback(() => {
-    try {
-      localStorage.setItem(keyFor(userId), "done");
-    } catch {
-      /* storage can be blocked */
-    }
     setActive(false);
-  }, [userId]);
+    if (auto) void completeOnboarding();
+    if (replay) router.replace("/dashboard"); // drop ?tour=1 so a refresh doesn't replay it
+  }, [auto, replay, router]);
 
-  // First visit: start after the page's entrance animation. Also listens for "replay".
+  // Start after the page's entrance animation. Also listens for "replay" events.
   useEffect(() => {
-    let seen = false;
-    try {
-      seen = localStorage.getItem(keyFor(userId)) === "done";
-    } catch {}
-    const timer = seen ? null : window.setTimeout(start, 900);
+    const timer = auto || replay ? window.setTimeout(start, 900) : null;
     window.addEventListener("mimiluxx:start-tour", start);
     return () => {
       if (timer) clearTimeout(timer);
       window.removeEventListener("mimiluxx:start-tour", start);
     };
-  }, [userId, start]);
+  }, [auto, replay, start]);
 
   const measure = useCallback(() => {
     setVw(window.innerWidth);
@@ -111,7 +111,7 @@ export default function OnboardingTour({ userId }: { userId: string }) {
   const width = Math.min(320, vw - 24);
 
   // Tooltip position: below the target if there's room, otherwise above. Centered when no target.
-  let tipStyle: React.CSSProperties = { width, left: (vw - width) / 2, top: vh / 2, transform: "translateY(-50%)" };
+  let tipStyle: CSSProperties = { width, left: (vw - width) / 2, top: vh / 2, transform: "translateY(-50%)" };
   let arrow: { left: number; below: boolean } | null = null;
   if (rect) {
     const below = vh - (rect.top + rect.height) > 220;
