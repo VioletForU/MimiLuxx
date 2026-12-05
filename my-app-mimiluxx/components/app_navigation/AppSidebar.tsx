@@ -65,7 +65,7 @@ export default async function AppSidebar({ active }: { active?: SidebarKey }) {
     : { count: 0 };
 
   const item = (key: SidebarKey, href: string, icon: string, label: string, badge = 0) => (
-    <Link href={href} className={active === key ? current : idle} aria-current={active === key ? "page" : undefined}>
+     <Link href={href} data-tour={`nav-${key}`} className={active === key ? current : idle} aria-current={active === key ? "page" : undefined}>
       <Icon path={icon} />
       <span>{label}</span>
       {badge > 0 && (

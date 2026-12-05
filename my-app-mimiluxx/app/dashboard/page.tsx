@@ -6,6 +6,7 @@ import type { Proposal, ApprovalStage } from "@/lib/types/proposal";
 import ProposalsPanel, { type ProposalRow } from "./ProposalsPanel";
 import AppSidebar from "@/components/app_navigation/AppSidebar";
 import { sortAnnouncements, statusOf, type Announcement } from "@/lib/announcements";
+import OnboardingTour from "@/components/onboarding/OnboardingTour";
 
 type Props = { searchParams: Promise<{ tab?: string }> };
 
@@ -341,6 +342,7 @@ export default async function DashboardPage({ searchParams }: Props) {
           <div className="flex items-center gap-4">
             <form
               action="/search"
+              data-tour="search"
               method="get"
               role="search"
               className="relative flex h-[44px] w-full max-w-[380px] items-center rounded-full border border-[#232323] bg-white px-5 sm:w-[380px]"
@@ -381,6 +383,7 @@ export default async function DashboardPage({ searchParams }: Props) {
             </Link>
             <Link
               href="/tasks/new"
+              data-tour="new-task"
               className="rounded-full bg-[#181818] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#333333] active:scale-95"
             >
               + New Task
