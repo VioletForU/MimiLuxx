@@ -701,6 +701,13 @@ export default function SettingsClient({ profile }: { profile: SettingsProfile }
                   </div>
                 </form>
               </Section>
+              <div className="mt-6">
+  <Section title="Tutorial" desc="Take the quick tour of MimiLuxx again.">
+    <button type="button" className={btnGhost} onClick={() => router.push("/dashboard?tour=1")}>
+      Replay the tour
+    </button>
+  </Section>
+</div>
             </div>
           )}
 
