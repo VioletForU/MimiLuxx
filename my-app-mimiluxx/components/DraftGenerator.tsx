@@ -11,6 +11,7 @@ type Draft = {
   suggested_assignee_id: string | null;
   needs_assignee: boolean;
   source_quote: string | null;
+  due_date: string | null;
   status: string;
 };
 
@@ -146,7 +147,7 @@ export default function DraftGenerator({
             title: draft.title,
             description: draft.description,
             status: "todo",
-            due_date: "",
+            due_date: draft.due_date ?? "",
             organization_id: organizationId,
           }),
         });
@@ -261,7 +262,19 @@ export default function DraftGenerator({
                       ? (memberNames[d.suggested_assignee_id] ?? "Assignee suggested")
                       : "Needs assignee"}
                   </span>
+                    {d.due_date && (
+                    <span style={s.pill}>
+                      Due{" "}
+                      {new Date(`${d.due_date}T00:00:00`).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })}
+                    </span>
+                  )}
                 </div>
+
+                
 
                 {d.source_quote && (
                   <blockquote

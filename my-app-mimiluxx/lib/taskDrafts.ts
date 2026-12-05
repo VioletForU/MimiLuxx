@@ -14,13 +14,21 @@ export const PENDING_REVIEW = "pending review";
 export const DRAFT_COLUMNS =
   "id, batch_id, organization_id, title, description, priority, " +
   "suggested_committee_id, suggested_assignee_id, needs_assignee, " +
-  "source_quote, status, created_at, updated_at";
+  "source_quote, due_date, status, created_at, updated_at";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function isUuid(v: unknown): v is string {
   return typeof v === "string" && UUID_RE.test(v);
+}
+
+/** True only for a real calendar date written as YYYY-MM-DD. */
+export function isIsoDate(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const [y, m, d] = v.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
 

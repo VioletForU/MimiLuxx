@@ -4,6 +4,7 @@ import {
   DRAFT_PRIORITIES,
   cleanLine,
   cleanText,
+  isIsoDate,
   isUuid,
   type DraftPriority,
 } from "@/lib/taskDrafts";
@@ -18,6 +19,7 @@ export type ExtractedDraft = {
   committee_id: string | null;
   assignee_id: string | null;
   source_quote: string | null;
+  due_date: string | null;
 };
 
 export class ExtractionError extends Error {
@@ -42,7 +44,9 @@ Rules:
 - priority is one of critical, high, normal, low.
 - source_quote is a short exact quote (under 200 characters) from the transcript that supports the task.
 - Titles are short imperative phrases. Descriptions are one or two sentences.
+- due_date is YYYY-MM-DD or null. Use it only when the transcript states a deadline. Resolve relative dates ("Friday", "next week") against the date inside <today>. If the wording is vague ("as soon as possible", "soon"), use null. Never guess a date.
 Always respond by calling record_task_drafts.`;
+
 
 const TOOL: Anthropic.Tool = {
   name: "record_task_drafts",
@@ -62,8 +66,9 @@ const TOOL: Anthropic.Tool = {
             committee_id: { type: ["string", "null"] },
             assignee_id: { type: ["string", "null"] },
             source_quote: { type: ["string", "null"], maxLength: 200 },
+            due_date: { type: ["string", "null"], description: "YYYY-MM-DD or null" },
           },
-          required: ["title", "description", "priority", "committee_id", "assignee_id", "source_quote"],
+          required: ["title", "description", "priority", "committee_id", "assignee_id", "source_quote", "due_date"],
         },
       },
     },
@@ -77,10 +82,17 @@ type Context = {
   people: OrgPerson[];
 };
 
-/**
- * Never trust the model's output. Everything is re-checked here against the
- * organization's real committees and members before anything is saved.
- */
+const PRIORITY_RANK: Record<DraftPriority, number> = { low: 0, normal: 1, high: 2, critical: 3 };
+
+function priorityFromDue(due: string | null): DraftPriority | null {
+  if (!due) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  const days = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000);
+  if (days <= 0) return "critical";
+  if (days <= 3) return "high";
+  return null;
+}
+
 export function sanitizeExtraction(raw: unknown, ctx: Context): ExtractedDraft[] {
   const items = (raw as { items?: unknown } | null)?.items;
   if (!Array.isArray(items)) return [];
@@ -121,13 +133,20 @@ export function sanitizeExtraction(raw: unknown, ctx: Context): ExtractedDraft[]
     let quote: string | null = cleanText(r.source_quote, DRAFT_LIMITS.quoteMax) || null;
     if (quote && !haystack.includes(normalize(quote))) quote = null;
 
+    const dueDate = isIsoDate(r.due_date) ? r.due_date : null;
+
+    const byDate = priorityFromDue(dueDate);
+    const finalPriority =
+    byDate && PRIORITY_RANK[byDate] > PRIORITY_RANK[priority] ? byDate : priority;
+
     out.push({
       title,
       description: cleanText(r.description, DRAFT_LIMITS.descriptionMax),
-      priority,
+      priority: finalPriority,
       committee_id: committee,
       assignee_id: assignee,
       source_quote: quote,
+      due_date: dueDate,
     });
   }
   return out;
@@ -155,7 +174,10 @@ export async function extractDrafts(ctx: Context): Promise<ExtractedDraft[]> {
     )
     .join("\n");
 
+    const today = new Date().toISOString().slice(0, 10);
+
   const content =
+    `<today>${today}</today>\n` +
     `<committees>\n${committeeLines || "(none)"}\n</committees>\n` +
     `<members>\n${memberLines || "(none)"}\n</members>\n` +
     `<transcript>\n${safeTranscript}\n</transcript>`;
