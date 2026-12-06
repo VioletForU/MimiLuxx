@@ -15,11 +15,11 @@ export type OrgCard = {
   accent_color?: string | null;
   role?: string | null;
 };
-
 const initialsOf = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
 
 const MIN_SCALE = 0.54;
+
 export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
   const track = useRef<HTMLDivElement>(null);
   const slots = useRef<(HTMLDivElement | null)[]>([]);
@@ -92,7 +92,7 @@ export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
 
   return (
     <main className="org-carousel relative mt-[clamp(0.5rem,3vh,2.5rem)]">
-      <section className="relative" aria-label="Choose an organization" aria-roledescription="carousel">
+      <section className="relative" aria-label="Choose an organization" aria-roledescription="carousel" data-tour="org-carousel">
         <button
           type="button"
           aria-label="Previous organization"
@@ -138,6 +138,7 @@ export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
                   setOpening(org.slug);
                 }}
               >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <span className={styles.banner} aria-hidden="true">
                   {org.banner_url && (
                     // eslint-disable-next-line @next/next/no-img-element

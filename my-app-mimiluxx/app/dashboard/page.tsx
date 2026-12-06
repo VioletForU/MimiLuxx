@@ -91,8 +91,64 @@ async function TasksContent({ userId }: { userId: string }) {
     }
   }
 
+  // New-user guidance: shown until the person is in an organization and has a task.
+  const hasOrg = quickOrgs.length > 0;
+  const hasTask = rankedTasks.length > 0;
+  const steps = [
+    {
+      done: hasOrg,
+      title: hasOrg ? "You're in an organization" : "Join your organization",
+      body: hasOrg
+        ? "Open it from Quick Access to see members, committees and announcements."
+        : "Ask your president or adviser for an invite link and open it while signed in. Email invites are picked up automatically.",
+      href: "/orgs",
+      cta: hasOrg ? "View organizations" : "Check organizations",
+    },
+    {
+      done: hasTask,
+      title: hasTask ? "You've created a task" : "Create your first task",
+      body: "Add what needs doing and when. Your dashboard ranks tasks by deadline.",
+      href: "/tasks/new",
+      cta: "New task",
+    },
+    {
+      done: false,
+      title: "Check announcements",
+      body: "Organization news and flagged notices from your leaders show up here.",
+      href: "/announcements",
+      cta: "Open announcements",
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-9">
+      {(!hasOrg || !hasTask) && (
+        <section aria-labelledby="getting-started" className="rounded-3xl bg-[#F6F6F6] p-6">
+          <h2 id="getting-started" className="text-lg font-extrabold tracking-tight text-[#111111]">Getting started</h2>
+          <ol className="mt-4 grid gap-3 md:grid-cols-3">
+            {steps.map((st, i) => (
+              <li key={st.title} className="flex flex-col justify-between rounded-2xl bg-white p-4">
+                <div>
+                  <p className="flex items-center gap-2 text-sm font-extrabold text-[#111111]">
+                    <span
+                      aria-hidden="true"
+                      className={`grid size-6 shrink-0 place-items-center rounded-full text-xs text-white ${st.done ? "bg-green-600" : "bg-[#E5252A]"}`}
+                    >
+                      {st.done ? "✓" : i + 1}
+                    </span>
+                    {st.title}
+                  </p>
+                  <p className="mt-2 text-[13px] leading-relaxed text-[#6b6b6b]">{st.body}</p>
+                </div>
+                <Link href={st.href} className="mt-3 text-[13px] font-bold text-[#111111] underline underline-offset-4 hover:text-[#E5252A]">
+                  {st.cta}
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       {/* QUICK ACCESS */}
       <section>
         <h2 className="mb-5 text-[28px] font-black tracking-tight text-[#262626]">
@@ -100,9 +156,9 @@ async function TasksContent({ userId }: { userId: string }) {
         </h2>
         {quickOrgs.length === 0 ? (
           <p className="rounded-2xl bg-[#F6F6F6] px-5 py-6 text-sm text-[#6b6b6b]">
-            You aren&apos;t in an organization yet.{" "}
+            You aren&apos;t in an organization yet. Ask your president or adviser for an invite link.{" "}
             <Link href="/orgs" className="font-semibold text-[#111111] underline underline-offset-4">
-              Browse organizations
+              View organizations
             </Link>
           </p>
         ) : (
@@ -407,7 +463,6 @@ export default async function DashboardPage({ searchParams }: Props) {
         {/* MAIN GRID: floating sidebar + content */}
         <div className="flex w-full flex-col items-start gap-8 lg:flex-row lg:gap-12">
           <AppSidebar active="home" />
-          <OnboardingTour userId={user.id} done={Boolean(user.user_metadata?.onboarding_done)} />
 
           <main className="w-full min-w-0 flex-1 lg:pr-4">
             {banners.length > 0 && (
