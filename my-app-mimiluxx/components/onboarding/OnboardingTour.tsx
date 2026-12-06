@@ -1,7 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { completeOnboarding } from "@/app/onboarding/actions";
@@ -18,7 +16,6 @@ const ALL_STEPS: Step[] = [
   { target: "nav-approvals", title: "Approvals", body: "See which sign-offs are waiting and who is holding them." },
   { target: "nav-notifications", title: "Notifications", body: "Updates about your folders show up here with an unread badge." },
   { target: "nav-settings", title: "Settings", body: "Update your profile, security and notification preferences." },
-  { title: "You're all set!", body: "You're ready to start using MimiLuxx." },
   { title: "You're all set!", body: "You can replay this tour anytime from Settings → Preferences." },
 ];
 
@@ -26,7 +23,6 @@ const PAD = 8;
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const find = (t: string) => document.querySelector<HTMLElement>(`[data-tour="${t}"]`);
 
-export default function OnboardingTour({ userId, done }: { userId: string; done: boolean }) {
 /**
  * auto   = this is a new account that hasn't finished onboarding (profiles.onboarded_at is null).
  *          Finishing or skipping saves that to the database, so it never shows again.
@@ -58,32 +54,18 @@ export default function OnboardingTour({ auto, replay }: { auto: boolean; replay
   const finish = useCallback(() => {
     setActive(false);
 
-    
-    // Saved on the account, so the tour stays finished on other devices too.
-    createClient()
-      .auth.updateUser({ data: { onboarding_done: true } })
-      .then(({ error }) => {
-        if (error) console.error("Could not save onboarding status:", error.message);
-      });
-  }, [userId]);
     if (auto) void completeOnboarding();
     if (replay) router.replace("/dashboard"); // drop ?tour=1 so a refresh doesn't replay it
   }, [auto, replay, router]);
 
   // Start after the page's entrance animation. Also listens for "replay" events.
   useEffect(() => {
-    let seen = done;
-    try {
-      seen = seen || localStorage.getItem(keyFor(userId)) === "done";
-    } catch {}
-    const timer = seen ? null : window.setTimeout(start, 900);
     const timer = auto || replay ? window.setTimeout(start, 900) : null;
     window.addEventListener("mimiluxx:start-tour", start);
     return () => {
       if (timer) clearTimeout(timer);
       window.removeEventListener("mimiluxx:start-tour", start);
     };
-  }, [userId, done, start]);
   }, [auto, replay, start]);
 
   const measure = useCallback(() => {
