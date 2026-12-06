@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 
 type Step = { target?: string; title: string; body: string };
 type Rect = { top: number; left: number; width: number; height: number };
@@ -14,7 +15,7 @@ const ALL_STEPS: Step[] = [
   { target: "nav-approvals", title: "Approvals", body: "See which sign-offs are waiting and who is holding them." },
   { target: "nav-notifications", title: "Notifications", body: "Updates about your folders show up here with an unread badge." },
   { target: "nav-settings", title: "Settings", body: "Update your profile, security and notification preferences." },
-  { title: "You're all set!", body: "You can replay this tour anytime from Settings." },
+  { title: "You're all set!", body: "You're ready to start using MimiLuxx." },
 ];
 
 const PAD = 8;
@@ -22,7 +23,7 @@ const keyFor = (userId: string) => `mimiluxx:onboarding:${userId}`;
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const find = (t: string) => document.querySelector<HTMLElement>(`[data-tour="${t}"]`);
 
-export default function OnboardingTour({ userId }: { userId: string }) {
+export default function OnboardingTour({ userId, done }: { userId: string; done: boolean }) {
   const [steps, setSteps] = useState<Step[]>([]);
   const [active, setActive] = useState(false);
   const [index, setIndex] = useState(0);
@@ -51,13 +52,21 @@ export default function OnboardingTour({ userId }: { userId: string }) {
       /* storage can be blocked */
     }
     setActive(false);
+
+    
+    // Saved on the account, so the tour stays finished on other devices too.
+    createClient()
+      .auth.updateUser({ data: { onboarding_done: true } })
+      .then(({ error }) => {
+        if (error) console.error("Could not save onboarding status:", error.message);
+      });
   }, [userId]);
 
   // First visit: start after the page's entrance animation. Also listens for "replay".
   useEffect(() => {
-    let seen = false;
+    let seen = done;
     try {
-      seen = localStorage.getItem(keyFor(userId)) === "done";
+      seen = seen || localStorage.getItem(keyFor(userId)) === "done";
     } catch {}
     const timer = seen ? null : window.setTimeout(start, 900);
     window.addEventListener("mimiluxx:start-tour", start);
@@ -65,7 +74,7 @@ export default function OnboardingTour({ userId }: { userId: string }) {
       if (timer) clearTimeout(timer);
       window.removeEventListener("mimiluxx:start-tour", start);
     };
-  }, [userId, start]);
+  }, [userId, done, start]);
 
   const measure = useCallback(() => {
     setVw(window.innerWidth);

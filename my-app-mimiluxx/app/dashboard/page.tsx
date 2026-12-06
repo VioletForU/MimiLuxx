@@ -402,6 +402,7 @@ export default async function DashboardPage({ searchParams }: Props) {
         {/* MAIN GRID: floating sidebar + content */}
         <div className="flex w-full flex-col items-start gap-8 lg:flex-row lg:gap-12">
           <AppSidebar active="home" />
+          <OnboardingTour userId={user.id} done={Boolean(user.user_metadata?.onboarding_done)} />
 
           <main className="w-full min-w-0 flex-1 lg:pr-4">
             {banners.length > 0 && (
