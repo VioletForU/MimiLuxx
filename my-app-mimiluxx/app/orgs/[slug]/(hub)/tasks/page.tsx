@@ -102,7 +102,7 @@ export default async function OrgTasksPage({ params, searchParams }: Props) {
       {error && (
         <p role="alert" className="mt-4 text-sm text-red-700">
           {/organization_id|schema cache/.test(error.message)
-            ? "Organization tasks aren't set up yet. Run supabase/migrations/016_multi_committee_task_scope.sql."
+            ? "Organization tasks aren't set up yet. Run supabase/migrations/017_multi_committee_task_scope.sql."
             : `Could not load tasks: ${error.message}`}
         </p>
       )}
