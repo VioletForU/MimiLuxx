@@ -2,16 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import styles from "./OrgCarousel.module.css";
 import { LOADING_TIMEOUT_MS } from "@/components/loading/loadingConfig";
 
-export type OrgCard = { id: string; name: string; slug: string };
+export type OrgCard = {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  banner_url?: string | null;
+  logo_url?: string | null;
+  accent_color?: string | null;
+  role?: string | null;
+};
+const initialsOf = (name: string) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
 
 const MIN_SCALE = 0.54;
-const FALLBACK_ART =
-  "data:image/svg+xml;utf8," +
-  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 300'>" +
-  "<g fill='%23ffffff' fill-opacity='.85'><circle cx='100' cy='72' r='42'/>" +
-  "<path d='M28 300c0-84 32-152 72-152s72 68 72 152z'/></g></svg>";
 
 export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
   const track = useRef<HTMLDivElement>(null);
@@ -117,7 +124,8 @@ export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
               {/* Opens the organization hub (overview, tasks, members, committees, settings). */}
               <Link
                 href={`/orgs/${org.slug}`}
-                className="org-card"
+                className={styles.card}
+                style={{ ["--accent" as string]: org.accent_color || "#ED1C24" }}
                 aria-label={org.name}
                 aria-busy={opening === org.slug || undefined}
                 onClick={(e) => {
@@ -131,8 +139,29 @@ export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
                 }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img className="org-card__art" src={FALLBACK_ART} alt="" />
-                <span className="org-card__name">{org.name}</span>
+                <span className={styles.banner} aria-hidden="true">
+                  {org.banner_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={org.banner_url} alt="" />
+                  )}
+                  <span className={styles.mark}>{initialsOf(org.name)}</span>
+                  {org.role && <span className={styles.role}>{org.role}</span>}
+                </span>
+                <span className={styles.logo} aria-hidden="true">
+                  {org.logo_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={org.logo_url} alt="" />
+                  ) : (
+                    initialsOf(org.name)
+                  )}
+                </span>
+                <span className={styles.body}>
+                  <span className={styles.name}>{org.name}</span>
+                  <span className={styles.desc}>{org.description || "Tap to open this organization."}</span>
+                  <span className={styles.cta}>
+                    Open <span aria-hidden="true">→</span>
+                  </span>
+                </span>
                 {opening === org.slug && (
                   <span
                     role="status"

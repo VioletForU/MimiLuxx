@@ -28,16 +28,16 @@ export default async function OrgsPage() {
 
   const { data, error } = await supabase
     .from("organizations")
-    .select("id, name, slug")
+    .select("id, name, slug, description, banner_url, logo_url, accent_color")
     .order("name", { ascending: true });
 
   // Organizations this person runs: president or adviser (coordinator). Empty until 008_org_members.sql is run.
   const { data: managerOf } = await supabase
     .from("organization_members")
-    .select("organization_id")
-    .eq("user_id", user.id)
-    .in("role", ["President", "Adviser"]);
-  const managedIds = new Set((managerOf ?? []).map((m) => m.organization_id as string));
+    .select("organization_id, role")
+    .eq("user_id", user.id);
+  const roles = new Map((managerOf ?? []).map((m) => [m.organization_id as string, m.role as string]));
+  const managedIds = new Set([...roles].filter(([, r]) => r === "President" || r === "Adviser").map(([id]) => id));
   const managed = (data ?? []).filter((o) => managedIds.has(o.id));
 
   return (
@@ -68,6 +68,7 @@ export default async function OrgsPage() {
         </div>
       ) : (
         <>
+          <OrgCarousel orgs={(data ?? []).map((o) => ({ ...o, role: roles.get(o.id) ?? null })) as OrgCard[]} />
           <OrgCarousel orgs={(data ?? []) as OrgCard[]} />
           <div className="mt-4 flex justify-center">
             <TourButton id="orgs">Take a tour</TourButton>
