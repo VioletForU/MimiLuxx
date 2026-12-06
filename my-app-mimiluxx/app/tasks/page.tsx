@@ -3,6 +3,9 @@ import { createClient } from "@/lib/supabase/server";
 import TaskBoard, { type BoardTask } from "./TaskBoard";
 import DraftGenerator from "@/components/DraftGenerator";
 import { TRANSCRIPT_ROLES } from "@/lib/transcriptAccess";
+import FeatureTour from "@/components/onboarding/FeatureTour";
+import TourButton from "@/components/onboarding/TourButton";
+import { AI_TASKS_TOUR, getSeenTours } from "@/lib/tours";
 
 
 export default async function TasksPage() {
@@ -43,6 +46,8 @@ export default async function TasksPage() {
     const { data: orgRow } = await supabase.from("organizations").select("slug").eq("id", orgId).maybeSingle();
     orgSlug = orgRow?.slug as string | undefined;
   }
+
+  const seenTours = canDraft ? await getSeenTours(supabase, user.id) : null;
 
   const COLS = "id, title, description, status, due_date, created_at";
   // Ask for the richest version first and fall back if a migration hasn't been run yet:
@@ -110,13 +115,17 @@ export default async function TasksPage() {
       />
       {canDraft && orgId && orgSlug && (
         <div style={{ maxWidth: 1120, margin: "40px auto", padding: "0 24px" }}>
-          <p className="mb-4 text-sm text-[#6b6b6b]">
-            Draft tasks come from meeting transcripts.{" "}
-            <Link href={`/orgs/${orgSlug}/transcripts`} className="font-bold text-[#111111] underline underline-offset-4">
-              Submit a transcript
-            </Link>{" "}
-            to detect action items, then review the drafts below.
-          </p>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-[#6b6b6b]">
+              Paste meeting notes below and approve the tasks you want. Only want a preview of the action items?{" "}
+              <Link href={`/orgs/${orgSlug}/transcripts`} className="font-bold text-[#111111] underline underline-offset-4">
+                Try the transcript preview
+              </Link>
+              .
+            </p>
+            <TourButton id="ai-tasks">AI tasks tour</TourButton>
+          </div>
+          <FeatureTour tours={[AI_TASKS_TOUR]} autoId={seenTours && !seenTours.has("ai-tasks") ? "ai-tasks" : null} />
           <DraftGenerator
             organizationId={orgId}
             committeeNames={committeeNames}
