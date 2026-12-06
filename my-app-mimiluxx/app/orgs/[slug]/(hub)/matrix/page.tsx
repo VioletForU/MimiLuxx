@@ -1,6 +1,6 @@
-import PageFrame from "@/components/app_navigation/PageFrame";
-import { loadOrgContext } from "@/lib/orgFolders";
-import { isLeadership } from "@/lib/orgAccess";
+import { getOrgHub } from "@/lib/orgHub";
+import { canViewMatrix } from "@/lib/orgAccess";
+import { widgetTitle } from "@/components/org/ui";
 import { loadAccountabilityMatrix } from "@/lib/accountabilityMatrix";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -28,11 +28,10 @@ function Pill({ label, value, dot }: { label: string; value: number; dot: string
 
 export default async function MatrixPage({ params }: Params) {
   const { slug } = await params;
-  const { org, access, loadError } = await loadOrgContext(slug);
+  const { org, access, loadError } = await getOrgHub(slug);
 
-  // Same rule as get_accountability_matrix() in 018: leadership, or the head of at
-  // least one committee (the database only returns the committees they lead).
-  const canView = isLeadership(access) || access.role === "Committee Head";
+  // Same rule as get_accountability_matrix() in 018 (see canViewMatrix).
+  const canView = canViewMatrix(access);
 
   const { rows, error } = canView
     ? await loadAccountabilityMatrix(org.id)
@@ -50,14 +49,9 @@ export default async function MatrixPage({ params }: Params) {
   );
 
   return (
-    <PageFrame
-      active="orgs"
-      eyebrow="Organization"
-      title="Accountability matrix"
-      subtitle={`Task progress by committee in ${org.name}.`}
-      backHref={`/orgs/${org.slug}/folders`}
-      backLabel="Back to folders"
-    >
+    <section aria-labelledby="matrix-title">
+      <h2 id="matrix-title" className={widgetTitle}>Accountability matrix</h2>
+      <p className="mb-5 mt-1 text-sm text-[#6b6b6b]">Task progress by committee in {org.name}.</p>
       {(loadError || error) && (
         <p
           role="alert"
@@ -127,6 +121,6 @@ export default async function MatrixPage({ params }: Params) {
           </table>
         </div>
       )}
-    </PageFrame>
+    </section>
   );
 }
