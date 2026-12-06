@@ -444,6 +444,11 @@ body {
 .carousel-arrow:disabled { opacity: 0.3; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .carousel-slot { animation: none; } }
 
+
+@media (max-width: 1023px) {
+  body:has(.mobile-nav) { padding-bottom: 4.75rem; }
+}
+.mobile-sheet { animation: tour-pop 0.2s ease-out both; }
 /*for FEATURE/US16-ONBOARDING features*/
 @keyframes tour-pop {
   from { opacity: 0; translate: 0 8px; scale: 0.97; }

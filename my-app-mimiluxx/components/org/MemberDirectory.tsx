@@ -129,7 +129,7 @@ export default function MemberDirectory({
                   {m.email && <p className="truncate text-xs text-[#6b6b6b]">{m.email}</p>}
                 </div>
                 <span className={roleChipClass(m.role)}>{orgRoleLabel(m.role)}</span>
-                <span className="flex w-52 flex-wrap gap-1 text-sm text-[#404040]">
+                 <span className="flex w-full flex-wrap gap-1 text-sm text-[#404040] sm:w-52">
                   {m.committee_ids.length === 0 ? (
                     <span className="text-neutral-400">No committee</span>
                   ) : (

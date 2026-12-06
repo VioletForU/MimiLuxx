@@ -3,6 +3,9 @@ import { createClient } from "@/lib/supabase/server";
 import SidebarLogout from "@/app/dashboard/SidebarLogout";
 import SidebarProfile from "./SidebarProfile";
 import { isPanelAdmin } from "@/lib/types/roles";
+import MobileNav from "./MobileNav";
+
+
 
 export type SidebarKey = "home" | "orgs" | "tasks" | "approvals" | "announcements" | "notifications" | "settings" | "admin";
 
@@ -95,11 +98,15 @@ export default async function AppSidebar({ active }: { active?: SidebarKey }) {
         {item("settings", "/settings", ICONS.settings, "Settings")}
         {isPanelAdmin(profile?.role) && item("admin", "/admin/users", ICONS.account, "Admin")}
 
+        <nav className="hidden w-full flex-col gap-3 lg:flex"></nav>
+
         <SidebarLogout>
           <Icon path={ICONS.logout} />
           <span>Logout</span>
         </SidebarLogout>
       </nav>
+
+      <MobileNav unread={unreadCount ?? 0} isAdmin={isPanelAdmin(profile?.role)} />
     </aside>
   );
 }

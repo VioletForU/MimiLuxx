@@ -199,8 +199,8 @@ async function TasksContent({ userId }: { userId: string }) {
         </div>
 
         <div className="relative rounded-2xl bg-white pr-2">
-          <div className="recent-scroll max-h-[290px] overflow-y-auto pr-4">
-            <table className="w-full border-collapse text-left">
+          <div className="recent-scroll max-h-[290px] overflow-auto pr-4">
+            <table className="w-full min-w-[520px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-[#F0F0F0] text-[13px] text-[#7E8288]">
                   <th className="w-[36%] pb-3.5 font-normal">Task</th>
