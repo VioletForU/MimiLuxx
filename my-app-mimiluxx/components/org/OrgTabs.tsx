@@ -12,7 +12,19 @@ type Tab = { href: string; label: string; match: (path: string) => boolean };
  * Clicking a tab highlights it straight away and runs a progress bar under it until the
  * new page arrives, so a slow tab never feels like the click was ignored.
  */
-export default function OrgTabs({ slug, canManage }: { slug: string; canManage: boolean }) {
+export default function OrgTabs({
+  slug,
+  canManage,
+  canViewMatrix = false,
+  canSubmitTranscript = false,
+}: {
+  slug: string;
+  canManage: boolean;
+  /** Leadership and committee heads. */
+  canViewMatrix?: boolean;
+  /** President, committee heads and admins. */
+  canSubmitTranscript?: boolean;
+}) {
   const pathname = usePathname();
   const base = `/orgs/${slug}`;
 
@@ -31,12 +43,14 @@ export default function OrgTabs({ slug, canManage }: { slug: string; canManage: 
     { href: `${base}/committees`, label: "Committees", match: (p) => p.startsWith(`${base}/committees`) },
     { href: `${base}/folders`, label: "Folders", match: (p) => p.startsWith(`${base}/folders`) },
   ];
+  if (canViewMatrix) tabs.push({ href: `${base}/matrix`, label: "Progress", match: (p) => p.startsWith(`${base}/matrix`) });
+  if (canSubmitTranscript) tabs.push({ href: `${base}/transcripts`, label: "Transcripts", match: (p) => p.startsWith(`${base}/transcripts`) });
   if (canManage) tabs.push({ href: `${base}/settings`, label: "Settings", match: (p) => p.startsWith(`${base}/settings`) });
 
   const current = tabs.find((t) => t.match(pathname))?.href;
 
   return (
-    <nav aria-label="Organization sections" className="no-scrollbar -mx-1 mt-6 overflow-x-auto border-b border-neutral-200">
+    <nav aria-label="Organization sections" data-tour="org-tabs" className="no-scrollbar -mx-1 mt-6 overflow-x-auto border-b border-neutral-200">
       <ul className="flex min-w-max gap-1 px-1">
         {tabs.map((t) => {
           const isCurrent = t.href === current;
@@ -46,6 +60,7 @@ export default function OrgTabs({ slug, canManage }: { slug: string; canManage: 
             <li key={t.href}>
               <Link
                 href={t.href}
+                data-tour={`tab-${t.label.toLowerCase()}`}
                 aria-current={isCurrent ? "page" : undefined}
                 aria-busy={isPending || undefined}
                 onClick={(e) => {

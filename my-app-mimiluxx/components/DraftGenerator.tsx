@@ -250,6 +250,7 @@ export default function DraftGenerator({
       </label>
       <textarea
         id="transcript"
+        data-tour="ai-transcript"
         style={s.textarea}
         value={transcript}
         maxLength={20000}
@@ -262,6 +263,7 @@ export default function DraftGenerator({
         </span>
         <button
           type="button"
+          data-tour="ai-generate"
           onClick={generate}
           disabled={loading || tooShort}
           style={{ ...s.primary, opacity: loading || tooShort ? 0.5 : 1 }}
@@ -282,7 +284,7 @@ export default function DraftGenerator({
           <h3 style={{ fontSize: 16, fontWeight: 800, margin: "28px 0 0" }}>
             Drafts to review ({drafts.length})
           </h3>
-          <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          <div data-tour="ai-review-all" style={{ display: "flex", gap: 8, marginTop: 12 }}>
             <button
               type="button"
               style={{ ...s.approve, opacity: busy ? 0.5 : 1 }}
@@ -304,8 +306,8 @@ export default function DraftGenerator({
           <ul
             style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "grid", gap: 12 }}
           >
-            {drafts.map((d) => (
-              <li key={d.id} style={{ border: "1px solid #e5e5e5", borderRadius: 16, padding: 16 }}>
+            {drafts.map((d, i) => (
+              <li key={d.id} data-tour={i === 0 ? "ai-drafts" : undefined} style={{ border: "1px solid #e5e5e5", borderRadius: 16, padding: 16 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span
                     aria-hidden
@@ -352,7 +354,7 @@ export default function DraftGenerator({
                   </blockquote>
                 )}
 
-                <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+                <div data-tour={i === 0 ? "ai-review" : undefined} style={{ display: "flex", gap: 8, marginTop: 14 }}>
                   <button
                     type="button"
                     style={{ ...s.approve, opacity: busy ? 0.5 : 1 }}

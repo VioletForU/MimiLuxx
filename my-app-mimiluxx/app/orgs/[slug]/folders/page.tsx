@@ -3,7 +3,8 @@ import PageFrame from "@/components/app_navigation/PageFrame";
 import FolderCard from "@/components/folders/FolderCard";
 import FolderSearch from "@/components/folders/FolderSearch";
 import { loadOrgContext } from "@/lib/orgFolders";
-import { canOpenCommittee, isOrgManager } from "@/lib/orgAccess";
+import { canOpenCommittee, canViewMatrix, isOrgManager } from "@/lib/orgAccess";
+import { canSubmitTranscript } from "@/lib/transcriptAccess";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -29,16 +30,23 @@ export default async function OrgFoldersPage({ params }: Params) {
         <FolderSearch orgSlug={org.slug} placeholder={`Search in ${org.name}`} />
       </div>
 
-      {canManage && (
-        <div className="mb-6">
-          <Link
-            href={`/orgs/${org.slug}/committees`}
-            className="text-sm font-semibold underline underline-offset-4 hover:text-[#E5252A]"
-          >
+      <div className="mb-6 flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
+        {canManage && (
+          <Link href={`/orgs/${org.slug}/committees`} className="underline underline-offset-4 hover:text-[#E5252A]">
             Manage committees
           </Link>
-        </div>
-      )}
+        )}
+        {canViewMatrix(access) && (
+          <Link href={`/orgs/${org.slug}/matrix`} className="underline underline-offset-4 hover:text-[#E5252A]">
+            Accountability matrix
+          </Link>
+        )}
+        {canSubmitTranscript(access) && (
+          <Link href={`/orgs/${org.slug}/transcripts`} className="underline underline-offset-4 hover:text-[#E5252A]">
+            Submit a transcript
+          </Link>
+        )}
+      </div>
 
       {loadError && (
         <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">

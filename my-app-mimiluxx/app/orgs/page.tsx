@@ -69,6 +69,7 @@ export default async function OrgsPage() {
       ) : (
         <>
           <OrgCarousel orgs={(data ?? []).map((o) => ({ ...o, role: roles.get(o.id) ?? null })) as OrgCard[]} />
+          <OrgCarousel orgs={(data ?? []) as OrgCard[]} />
           <div className="mt-4 flex justify-center">
             <TourButton id="orgs">Take a tour</TourButton>
           </div>

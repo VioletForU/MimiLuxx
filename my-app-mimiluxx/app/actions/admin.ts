@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ROLES, isPanelAdmin, type UserRole } from "@/lib/types/roles";
-import type { ActionResult, DeletableKind } from "@/lib/types/admin";
+import { ATTACHMENT_BUCKET } from "@/lib/attachments";
+import { MEMBER_FILES_BUCKET } from "@/lib/memberFiles";
+import type { ActionResult, DeletableKind, UserDeleteImpact, UserDeleteImpactResult } from "@/lib/types/admin";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -173,6 +175,134 @@ export async function createCommittee(organizationId: string, name: string): Pro
     if (error) {
       throw new Error(dbMessage(error, "That organization already has a committee with that name."));
     }
+    revalidatePath("/admin");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ---------------------------------------------------------------- delete user --
+
+async function countRows(table: string, column: string, userId: string): Promise<number> {
+  const { count, error } = await createAdminClient()
+    .from(table)
+    .select("id", { count: "exact", head: true })
+    .eq(column, userId);
+  if (error) throw new Error(`Could not check ${table}: ${error.message}`);
+  return count ?? 0;
+}
+
+async function loadDeleteImpact(adminId: string, userId: string): Promise<UserDeleteImpact> {
+  if (!UUID_RE.test(userId)) throw new Error("Invalid user id");
+  if (adminId === userId) throw new Error("You cannot delete your own account.");
+
+  const admin = createAdminClient();
+  const { data: target } = await admin.from("profiles").select("id, role").eq("id", userId).maybeSingle();
+  if (!target) throw new Error("That user no longer exists.");
+
+  const [tasks, proposals, attachments, memberFiles, memberships, presidentRows, adminCount] = await Promise.all([
+    countRows("tasks", "user_id", userId),
+    countRows("proposals", "submitted_by", userId),
+    countRows("task_attachments", "user_id", userId),
+    countRows("member_files", "owner_id", userId),
+    countRows("organization_members", "user_id", userId),
+    admin
+      .from("organization_members")
+      .select("organization_id, organizations(name)")
+      .eq("user_id", userId)
+      .eq("role", "President"),
+    admin.from("profiles").select("id", { count: "exact", head: true }).eq("role", "Admin"),
+  ]);
+
+  const presidentOf = ((presidentRows.data ?? []) as unknown as { organizations: { name: string } | { name: string }[] | null }[])
+    .map((r) => (Array.isArray(r.organizations) ? r.organizations[0]?.name : r.organizations?.name))
+    .filter((n): n is string => Boolean(n));
+
+  return {
+    tasks,
+    proposals,
+    files: attachments + memberFiles,
+    memberships,
+    presidentOf,
+    lastAdmin: target.role === "Admin" && (adminCount.count ?? 0) <= 1,
+  };
+}
+
+function blockerFor(impact: UserDeleteImpact): string | null {
+  if (impact.lastAdmin) return "This is the last Admin. Make someone else an Admin first.";
+  if (impact.presidentOf.length > 0) {
+    return `They are the president of ${impact.presidentOf.join(", ")}. Appoint a new president in the Content tab first.`;
+  }
+  return null;
+}
+
+export async function getUserDeleteImpact(userId: string): Promise<UserDeleteImpactResult> {
+  try {
+    const me = await requireAdmin();
+    return { ok: true, impact: await loadDeleteImpact(me.id, userId) };
+  } catch (e) {
+    return fail(e) as UserDeleteImpactResult;
+  }
+}
+
+// Permanently deletes the account. Everything is re-checked here because the
+// confirmation dialog is only a convenience: this is a public endpoint.
+export async function deleteUser(userId: string): Promise<ActionResult> {
+  try {
+    const me = await requireAdmin();
+    const impact = await loadDeleteImpact(me.id, userId);
+    const blocker = blockerFor(impact);
+    if (blocker) throw new Error(blocker);
+
+    const admin = createAdminClient();
+
+    // Organizations they created but no longer lead: hand the "created by" record to the
+    // current president so no organization is orphaned or removed with the account.
+    // (The service key skips organizations_guard, so this update is allowed.)
+    const { data: created } = await admin.from("organizations").select("id").eq("created_by", userId);
+    for (const org of created ?? []) {
+      const { data: pres } = await admin
+        .from("organization_members")
+        .select("user_id")
+        .eq("organization_id", org.id)
+        .eq("role", "President")
+        .neq("user_id", userId)
+        .maybeSingle();
+      if (!pres) {
+        throw new Error("They created an organization that has no other president. Appoint one in the Content tab first.");
+      }
+      const { error } = await admin.from("organizations").update({ created_by: pres.user_id }).eq("id", org.id);
+      if (error) throw new Error(`Could not transfer an organization they created: ${error.message}`);
+    }
+
+    // The database removes rows, not stored files, so collect their paths first and
+    // delete the files after the account is gone (a failed delete then loses nothing).
+    const [{ data: taskFiles }, { data: memberFiles }] = await Promise.all([
+      admin.from("task_attachments").select("path").eq("user_id", userId),
+      admin.from("member_files").select("path").eq("owner_id", userId),
+    ]);
+
+    const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+    if (deleteError) {
+      throw new Error(
+        "The account could not be deleted, usually because other records still point to it. " +
+          `Remove or reassign their content first. (${deleteError.message})`
+      );
+    }
+
+    // If profiles is not linked to the auth user, make sure no orphaned profile is left behind.
+    await admin.from("profiles").delete().eq("id", userId);
+
+    const cleanup = async (bucket: string, rows: { path: string }[] | null) => {
+      const paths = (rows ?? []).map((r) => r.path).filter(Boolean);
+      for (let i = 0; i < paths.length; i += 100) {
+        await admin.storage.from(bucket).remove(paths.slice(i, i + 100));
+      }
+    };
+    // Best effort: the account is already deleted, so a storage hiccup must not report failure.
+    await Promise.allSettled([cleanup(ATTACHMENT_BUCKET, taskFiles), cleanup(MEMBER_FILES_BUCKET, memberFiles)]);
+
     revalidatePath("/admin");
     return { ok: true };
   } catch (e) {

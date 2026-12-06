@@ -44,13 +44,13 @@ export default function CommitteeBoard({
   const managing = dialog?.kind === "manage" ? committees.find((c) => c.id === dialog.id) ?? null : null;
 
   return (
-    <div>
+    <div data-tour="committees-board">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-[#6b6b6b]">
           {committees.length} of {MAX_COMMITTEES_PER_ORGANIZATION} committees
         </p>
         {canManage && (
-          <button type="button" onClick={() => setDialog({ kind: "create" })} disabled={atLimit} className={btnAccent}>
+          <button type="button" onClick={() => setDialog({ kind: "create" })} disabled={atLimit} className={btnAccent} data-tour="committee-new">
             New committee
           </button>
         )}
@@ -87,7 +87,7 @@ export default function CommitteeBoard({
                 </dl>
                 <div className="mt-5 flex flex-wrap gap-2 pt-1">
                   {editableIds.includes(c.id) && (
-                    <button type="button" onClick={() => setDialog({ kind: "manage", id: c.id })} className={`${btnDark} ${btnSmall}`}>
+                    <button type="button" onClick={() => setDialog({ kind: "manage", id: c.id })} className={`${btnDark} ${btnSmall}`} data-tour={c.id === committees[0]?.id ? "committee-manage" : undefined}>
                       Manage
                     </button>
                   )}

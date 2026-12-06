@@ -94,7 +94,7 @@ export default function MemberDirectory({
           </select>
         </div>
         {canManage && (
-          <button type="button" onClick={() => setInviting(true)} className={btnAccent}>
+          <button type="button" onClick={() => setInviting(true)} className={btnAccent} data-tour="members-invite">
             Invite members
           </button>
         )}
@@ -109,7 +109,7 @@ export default function MemberDirectory({
           {members.length === 0 ? "No members yet." : "No one matches those filters."}
         </p>
       ) : (
-        <ul className="mt-3 divide-y divide-neutral-200 overflow-hidden rounded-3xl border border-neutral-200 bg-white">
+        <ul data-tour="members-list" className="mt-3 divide-y divide-neutral-200 overflow-hidden rounded-3xl border border-neutral-200 bg-white">
           {shown.map((m) => {
             const name = m.full_name || m.username || m.email || "Unnamed member";
             const editable = canManage && m.role !== "President";
