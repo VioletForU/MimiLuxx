@@ -38,5 +38,31 @@ export async function GET(request: Request) {
     return json({ error: "Could not load drafts." }, 500);
   }
 
-  return json({ drafts: data });
+  const drafts = (data ?? []) as unknown as { id: string; suggested_assignee_id: string | null }[];
+
+  // Everyone on a draft: the primary assignee first, then the extras (025_draft_multi_assignees.sql).
+  // If that migration isn't applied yet the list simply holds the primary assignee.
+  const extras = new Map<string, string[]>();
+  if (drafts.length > 0) {
+    const { data: rows, error: extraError } = await supabase
+      .from("task_draft_assignees")
+      .select("draft_id, user_id")
+      .in("draft_id", drafts.map((d) => d.id))
+      .order("position", { ascending: true });
+    if (!extraError) {
+      for (const r of (rows ?? []) as { draft_id: string; user_id: string }[]) {
+        extras.set(r.draft_id, [...(extras.get(r.draft_id) ?? []), r.user_id]);
+      }
+    }
+  }
+
+  return json({
+    drafts: drafts.map((d) => ({
+      ...d,
+      assignee_ids: [
+        ...(d.suggested_assignee_id ? [d.suggested_assignee_id] : []),
+        ...(extras.get(d.id) ?? []).filter((id) => id !== d.suggested_assignee_id),
+      ],
+    })),
+  });
 }

@@ -2,14 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import AttachmentPreview from "./AttachmentPreview";
 import {
   ACCEPT,
   LIMITS_HINT,
   MAX_FILES_PER_TASK,
   formatBytes,
   friendlyStorageError,
-  isImage,
-  openAttachment,
   removeAttachment,
   uploadAttachment,
   validateFile,
@@ -83,6 +82,7 @@ export function SavedAttachments({
   const [problems, setProblems] = useState<string[]>([]);
   const [status, setStatus] = useState(""); // "Uploading a.pdf (1 of 2)…"
   const [workingId, setWorkingId] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
 
   const commit = (next: TaskAttachment[]) => {
     setItems(next);
@@ -159,18 +159,6 @@ export function SavedAttachments({
     }
   }
 
-  async function open(a: TaskAttachment) {
-    setWorkingId(a.id);
-    setProblems([]);
-    try {
-      await openAttachment(supabase, a);
-    } catch (e) {
-      setProblems([e instanceof Error ? e.message : "Could not open the file."]);
-    } finally {
-      setWorkingId(null);
-    }
-  }
-
   if (loadError) {
     return readOnly ? null : (
       <p role="alert" className="rounded-2xl border-l-8 border-[#E5252A] bg-[#FAFAFA] px-4 py-3 text-xs text-[#555]">{loadError}</p>
@@ -193,14 +181,21 @@ export function SavedAttachments({
               <span aria-hidden="true">{fileIcon(a.mime_type)}</span>
               <button
                 type="button"
-                onClick={() => void open(a)}
-                disabled={workingId === a.id}
-                title={isImage(a) ? "Open image" : "Open file"}
-                className="min-w-0 flex-1 truncate text-left text-sm font-bold underline-offset-2 hover:underline disabled:opacity-50"
+                onClick={() => setPreviewId(a.id)}
+                title={`Preview ${a.file_name}`}
+                className="min-w-0 flex-1 truncate text-left text-sm font-bold underline-offset-2 hover:underline"
               >
                 {a.file_name}
               </button>
-              <span className="shrink-0 text-xs text-ink/50">{formatBytes(a.size_bytes)}</span>
+              <span className="hidden shrink-0 text-xs text-ink/50 sm:inline">{formatBytes(a.size_bytes)}</span>
+              <button
+                type="button"
+                onClick={() => setPreviewId(a.id)}
+                aria-label={`Preview ${a.file_name}`}
+                className="shrink-0 rounded-full border border-ink/20 px-3 py-1 text-xs font-bold hover:border-ink hover:bg-neutral-50"
+              >
+                Preview
+              </button>
               {!readOnly && (
                 <button
                   type="button"
@@ -229,6 +224,9 @@ export function SavedAttachments({
         </>
       )}
       <Problems items={problems} />
+      {previewId && items.some((x) => x.id === previewId) && (
+        <AttachmentPreview files={items} startId={previewId} onClose={() => setPreviewId(null)} />
+      )}
     </div>
   );
 }

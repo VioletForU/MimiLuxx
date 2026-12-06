@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import AssigneePicker, { type PickerMember } from "@/components/drafts/AssigneePicker";
 
 type Draft = {
   id: string;
@@ -10,6 +11,8 @@ type Draft = {
   priority: "critical" | "high" | "normal" | "low";
   suggested_committee_id: string | null;
   suggested_assignee_id: string | null;
+  /** Everyone the task goes to: the primary assignee first, then the others. */
+  assignee_ids?: string[];
   needs_assignee: boolean;
   source_quote: string | null;
   due_date: string | null;
@@ -22,6 +25,9 @@ type ApproveResult = {
   approved_draft_ids: string[];
   notified_in_app: number;
   kept_by_you: number;
+  /** Extra copies made for the 2nd, 3rd... assignee of a draft. */
+  extra_tasks?: number;
+  extra_skipped?: number;
   emails: { sent: number; failed: number; skipped: number };
   skipped: { draft_id: string; reason: string }[];
 };
@@ -39,6 +45,8 @@ type Props = {
   organizationId: string;
   committeeNames?: Record<string, string>;
   memberNames?: Record<string, string>;
+  /** Everyone who can be picked as an assignee, with the committees they are in. */
+  members?: PickerMember[];
 };
 
 // Same limit as the server (MAX_APPROVE_AT_ONCE in lib/taskDrafts.ts).
@@ -117,6 +125,7 @@ export default function DraftGenerator({
   organizationId,
   committeeNames = {},
   memberNames = {},
+  members,
 }: Props) {
   const [transcript, setTranscript] = useState("");
   const [loading, setLoading] = useState(false);
@@ -130,6 +139,37 @@ export default function DraftGenerator({
   // Set the instant a click is handled, before React re-renders the disabled buttons,
   // so a fast double click can never start two approvals.
   const working = useRef(false);
+
+  const pickerMembers = useMemo<PickerMember[]>(
+    () =>
+      members ??
+      Object.entries(memberNames).map(([id, name]) => ({ id, name, committeeIds: [] as string[] })),
+    [members, memberNames]
+  );
+  const pickerCommittees = useMemo(
+    () => Object.entries(committeeNames).map(([id, name]) => ({ id, name })),
+    [committeeNames]
+  );
+
+  // Saves who a draft is assigned to. Throws with a readable message so the picker can show it.
+  async function saveAssignees(draft: Draft, ids: string[]) {
+    const res = await fetch(`/api/drafts/${draft.id}/assignees`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ assignee_ids: ids }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 404) await load();
+      throw new Error(data.error ?? "Could not update the assignees.");
+    }
+    const saved: string[] = data.assignee_ids ?? ids;
+    setDrafts((prev) =>
+      prev.map((d) =>
+        d.id === draft.id ? { ...d, assignee_ids: saved, suggested_assignee_id: saved[0] ?? null, needs_assignee: saved.length === 0 } : d
+      )
+    );
+  }
 
   const load = useCallback(async () => {
     try {
@@ -202,7 +242,8 @@ export default function DraftGenerator({
   }
 
   function describe(total: ApproveResult) {
-    const bits = [`${plural(total.approved, "task")} created.`];
+    const tasks = total.approved + (total.extra_tasks ?? 0);
+    const bits = [`${plural(tasks, "task")} created.`];
     if (total.notified_in_app > 0) bits.push(`${plural(total.notified_in_app, "member")} notified in the app.`);
     if (total.emails.sent > 0) bits.push(`${plural(total.emails.sent, "email")} sent.`);
     if (total.kept_by_you > 0) bits.push(`${plural(total.kept_by_you, "task")} had no assignee and stayed with you.`);
@@ -212,6 +253,11 @@ export default function DraftGenerator({
     if (total.emails.failed > 0) {
       warn.push(
         `${plural(total.emails.failed, "email")} couldn't be sent. The in-app notification still arrived and the problem was logged.`
+      );
+    }
+    if ((total.extra_skipped ?? 0) > 0) {
+      warn.push(
+        `${plural(total.extra_skipped ?? 0, "assignee")} skipped because they aren't in a committee you lead.`
       );
     }
     if (total.skipped.length > 0) {
@@ -281,6 +327,8 @@ export default function DraftGenerator({
             total.approved_draft_ids.push(...r.approved_draft_ids);
             total.notified_in_app += r.notified_in_app;
             total.kept_by_you += r.kept_by_you;
+            total.extra_tasks = (total.extra_tasks ?? 0) + (r.extra_tasks ?? 0);
+            total.extra_skipped = (total.extra_skipped ?? 0) + (r.extra_skipped ?? 0);
             total.emails.sent += r.emails.sent;
             total.emails.failed += r.emails.failed;
             total.emails.skipped += r.emails.skipped;
@@ -312,6 +360,9 @@ export default function DraftGenerator({
       await load();
     }
   }
+
+  const assignees = (d: Draft) =>
+    d.assignee_ids ?? (d.suggested_assignee_id ? [d.suggested_assignee_id] : []);
 
   const tooShort = transcript.trim().length < 20;
   const busy = busyId !== null;
@@ -416,20 +467,57 @@ export default function DraftGenerator({
                   <p style={{ margin: "8px 0 0", color: "#374151" }}>{d.description}</p>
                 )}
 
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 12 }}>
                   {d.suggested_committee_id && (
                     <span style={s.pill}>
                       {committeeNames[d.suggested_committee_id] ?? "Committee suggested"}
                     </span>
                   )}
-                  <span style={s.pill}>
-                    {d.suggested_assignee_id
-                      ? (memberNames[d.suggested_assignee_id] ?? "Assignee suggested")
-                      : d.suggested_committee_id
-                        ? "No assignee · committee head, else you"
-                        : "No assignee · stays with you"}
-                  </span>
                   {d.due_date && <span style={s.pill}>Due {formatDue(d.due_date)}</span>}
+                </div>
+
+                <div style={{ marginTop: 12 }}>
+                  <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: 0.4, color: "#6b7280" }}>
+                    ASSIGNED TO
+                  </span>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 6 }}>
+                    {assignees(d).map((id) => (
+                      <span key={id} style={{ ...s.pill, display: "inline-flex", alignItems: "center", gap: 6, background: "#fff", borderColor: "#111" }}>
+                        {memberNames[id] ?? "Member"}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${memberNames[id] ?? "member"} from this task`}
+                          disabled={busy}
+                          onClick={() => {
+                            setError(null);
+                            saveAssignees(d, assignees(d).filter((x) => x !== id)).catch((e) =>
+                              setError(e instanceof Error ? e.message : "Could not update the assignees.")
+                            );
+                          }}
+                          style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontSize: 14, lineHeight: 1, color: "#6b7280" }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                    {assignees(d).length === 0 && (
+                      <span style={{ ...s.pill, color: "#6b7280" }}>
+                        {d.suggested_committee_id ? "No one yet · committee head, else you" : "No one yet · stays with you"}
+                      </span>
+                    )}
+                    <AssigneePicker
+                      members={pickerMembers}
+                      committees={pickerCommittees}
+                      selected={assignees(d)}
+                      disabled={busy}
+                      onSave={(ids) => saveAssignees(d, ids)}
+                    />
+                  </div>
+                  {assignees(d).length > 1 && (
+                    <p style={{ margin: "6px 0 0", fontSize: 12, color: "#6b7280" }}>
+                      Each of the {assignees(d).length} people gets their own copy of this task.
+                    </p>
+                  )}
                 </div>
 
                 {d.source_quote && (

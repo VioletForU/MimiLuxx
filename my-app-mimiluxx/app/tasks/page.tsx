@@ -95,14 +95,22 @@ export default async function TasksPage() {
 
     const committeeNames: Record<string, string> = {};
   const memberNames: Record<string, string> = {};
+  const members: { id: string; name: string; committeeIds: string[] }[] = [];
   if (orgId) {
     const [c, m] = await Promise.all([
       supabase.from("committees").select("id, name").eq("organization_id", orgId),
       supabase.rpc("get_org_members", { p_org: orgId }),
     ]);
     for (const x of c.data ?? []) committeeNames[x.id] = x.name;
-    for (const x of (m.data ?? []) as { user_id: string; full_name: string | null }[]) {
-      memberNames[x.user_id] = x.full_name ?? "Member";
+    for (const x of (m.data ?? []) as {
+      user_id: string;
+      full_name: string | null;
+      username: string | null;
+      committee_ids: string[] | null;
+    }[]) {
+      const name = x.full_name ?? x.username ?? "Member";
+      memberNames[x.user_id] = name;
+      members.push({ id: x.user_id, name, committeeIds: x.committee_ids ?? [] });
     }
   }
 
@@ -130,6 +138,7 @@ export default async function TasksPage() {
             organizationId={orgId}
             committeeNames={committeeNames}
             memberNames={memberNames}
+            members={members}
           />
         </div>
       )}
