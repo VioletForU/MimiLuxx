@@ -213,7 +213,7 @@ export const AI_TASKS_TOUR: TourDef = {
   steps: [
     {
       title: "Turn meeting notes into tasks",
-      body: "Paste your notes and the AI suggests tasks for you. Nothing becomes a real task until you approve it.",
+      body: "Paste your notes and the AI suggests tasks for you. Nothing becomes a real task, and nobody is told about it, until you approve it.",
     },
     {
       target: "ai-transcript",
@@ -233,16 +233,16 @@ export const AI_TASKS_TOUR: TourDef = {
     {
       target: "ai-review",
       title: "4. Approve or reject",
-      body: "Approve creates the task. Reject throws the draft away. AI can misread a name or date, so check the assignee and due date before approving.",
+      body: "Approve & Send creates the task for the assignee and notifies them in the app and by email. Reject throws the draft away. AI can misread a name or date, so check the assignee and due date before approving.",
     },
     {
       target: "ai-review-all",
       title: "Several at once",
-      body: "Approve all and Reject all handle every pending draft in one go. Skim them first.",
+      body: "Approve & Send all and Reject all handle every pending draft in one go. Skim them first.",
     },
     {
       title: "After you approve",
-      body: "Approved drafts show up as normal tasks. If you only want a preview of action items without drafting tasks, leaders can use Transcripts in the organization hub. That one saves nothing.",
+      body: "Approved drafts become normal tasks on the assignee's task list, and they get a reminder 24 hours before the due date. If you only want a preview of action items without drafting tasks, leaders can use Transcripts in the organization hub. That one saves nothing.",
     },
   ],
 };
