@@ -7,7 +7,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 /**
  * A task is either PERSONAL (organization_id is null: only its owner sees it) or belongs
  * to an ORGANIZATION (every member can see it; its owner and the organization's
- * managers can edit it). The database enforces this (016_multi_committee_task_scope.sql);
+ * managers can edit it). The database enforces this (017_multi_committee_task_scope.sql);
  * these helpers give the API routes and pages friendly answers.
  */
 
@@ -79,6 +79,6 @@ export async function getTaskAccess(supabase: Supabase, userId: string, taskId: 
 /** Friendly text for the "column doesn't exist yet" error that appears before the migration is run. */
 export function taskScopeError(message: string): string {
   return /organization_id|schema cache/.test(message)
-    ? "Organization tasks aren't set up yet. Run supabase/migrations/016_multi_committee_task_scope.sql."
+    ? "Organization tasks aren't set up yet. Run supabase/migrations/017_multi_committee_task_scope.sql."
     : message;
 }

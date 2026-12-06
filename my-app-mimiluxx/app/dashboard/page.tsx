@@ -5,9 +5,11 @@ import { routeStages } from "@/lib/stageRouting";
 import type { Proposal, ApprovalStage } from "@/lib/types/proposal";
 import ProposalsPanel, { type ProposalRow } from "./ProposalsPanel";
 import AppSidebar from "@/components/app_navigation/AppSidebar";
+import { needsOnboarding } from "@/lib/onboarding";
+import OnboardingTour from "@/components/onboarding/OnboardingTour";
 import { sortAnnouncements, statusOf, type Announcement } from "@/lib/announcements";
 
-type Props = { searchParams: Promise<{ tab?: string }> };
+type Props = { searchParams: Promise<{ tab?: string; tour?: string }> };
 
 /* ---------- Icons (from public/main_dashboard_page.html) ---------- */
 const ICONS = {
@@ -269,7 +271,7 @@ function currentTime() {
 }
 
 export default async function DashboardPage({ searchParams }: Props) {
-  const { tab } = await searchParams;
+  const { tab, tour } = await searchParams;
   const activeTab = tab === "proposals" ? "proposals" : "tasks";
 
   const supabase = await createClient();
@@ -296,6 +298,9 @@ export default async function DashboardPage({ searchParams }: Props) {
     );
   }
 
+  // New account that hasn't finished onboarding gets the tour; ?tour=1 replays it (Settings > Preferences).
+  const isNew = await needsOnboarding(supabase, user.id);
+
   const { data: profile } = await supabase
     .from("profiles")
     .select("role, full_name, email, avatar_url")
@@ -316,6 +321,7 @@ export default async function DashboardPage({ searchParams }: Props) {
 
   return (
     <div className="min-h-screen bg-[#E8EAEF] py-6">
+      <OnboardingTour auto={isNew} replay={tour === "1"} />
       <div className="mx-auto flex w-full max-w-[1440px] flex-col rounded-none bg-white px-6 pb-14 pt-8 shadow-[0_25px_60px_rgba(0,0,0,0.12)] lg:px-16">
         {/* TOP BAR: centered brand logo with cat mascot */}
         <header className="mb-6 flex w-full items-center justify-center">
@@ -341,6 +347,7 @@ export default async function DashboardPage({ searchParams }: Props) {
           <div className="flex items-center gap-4">
             <form
               action="/search"
+              data-tour="search"
               method="get"
               role="search"
               className="relative flex h-[44px] w-full max-w-[380px] items-center rounded-full border border-[#232323] bg-white px-5 sm:w-[380px]"
@@ -381,6 +388,7 @@ export default async function DashboardPage({ searchParams }: Props) {
             </Link>
             <Link
               href="/tasks/new"
+              data-tour="new-task"
               className="rounded-full bg-[#181818] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#333333] active:scale-95"
             >
               + New Task
