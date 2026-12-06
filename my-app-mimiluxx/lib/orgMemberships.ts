@@ -10,7 +10,7 @@ type RawMember = Omit<OrgMember, "committee_ids" | "head_of"> & {
 
 /**
  * Roster rows from get_org_members, always with committee_ids / head_of filled in.
- * Before 016_multi_committee_task_scope.sql is run those columns don't exist, so they're
+ * Before 017_multi_committee_task_scope.sql is run those columns don't exist, so they're
  * rebuilt from the single committee the older function returns.
  */
 export function normalizeRoster(rows: RawMember[] | null | undefined): OrgMember[] {
