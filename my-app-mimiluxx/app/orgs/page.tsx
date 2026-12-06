@@ -19,20 +19,20 @@ export default async function OrgsPage() {
 
   const { data, error } = await supabase
     .from("organizations")
-    .select("id, name, slug")
+    .select("id, name, slug, description, banner_url, logo_url, accent_color")
     .order("name", { ascending: true });
 
   // Organizations this person runs: president or adviser (coordinator). Empty until 008_org_members.sql is run.
   const { data: managerOf } = await supabase
     .from("organization_members")
-    .select("organization_id")
-    .eq("user_id", user.id)
-    .in("role", ["President", "Adviser"]);
-  const managedIds = new Set((managerOf ?? []).map((m) => m.organization_id as string));
+    .select("organization_id, role")
+    .eq("user_id", user.id);
+  const roles = new Map((managerOf ?? []).map((m) => [m.organization_id as string, m.role as string]));
+  const managedIds = new Set([...roles].filter(([, r]) => r === "President" || r === "Adviser").map(([id]) => id));
   const managed = (data ?? []).filter((o) => managedIds.has(o.id));
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-white text-ink">
+    <div className="relative min-h-screen overflow-hidden bg-[#F5F6F8] text-ink">
       <header className="flex select-none flex-col items-center pt-[clamp(1.5rem,5vh,3.5rem)] text-center">
         <h1 className="text-[clamp(28px,2.6vw,42px)] font-black leading-none tracking-tight">
           Mimi<span className="text-brand">Luxx</span>
@@ -48,7 +48,7 @@ export default async function OrgsPage() {
           <Link href="/admin/users" className="mt-2 inline-block text-sm underline">Create one in the admin panel</Link>
         </div>
       ) : (
-        <OrgCarousel orgs={(data ?? []) as OrgCard[]} />
+        <OrgCarousel orgs={(data ?? []).map((o) => ({ ...o, role: roles.get(o.id) ?? null })) as OrgCard[]} />
       )}
 
       {managed.length > 0 && (
@@ -68,7 +68,7 @@ export default async function OrgsPage() {
 
       <nav
         aria-label="Primary"
-        className="fixed inset-x-0 bottom-[clamp(1rem,4vh,2.5rem)] z-40 mx-auto flex w-max items-center gap-6 rounded-md bg-white px-4 py-3 shadow-[0_10px_30px_rgba(0,0,0,0.3)]"
+        className="fixed inset-x-0 bottom-[clamp(1rem,4vh,2.5rem)] z-40 mx-auto flex w-max items-center gap-6 rounded-full border border-black/5 bg-white/90 px-6 py-3 shadow-[0_10px_30px_rgba(0,0,0,0.15)] backdrop-blur"
       >
         <Link href="/dashboard" aria-label="Home" className="text-sm font-extrabold text-brand transition hover:scale-110">Home</Link>
         <span aria-current="page" className="text-sm font-extrabold">Org Page</span>
