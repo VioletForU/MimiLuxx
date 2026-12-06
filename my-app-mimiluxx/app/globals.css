@@ -372,3 +372,9 @@ body {
 .carousel-arrow:active:not(:disabled) { transform: translateY(-50%) scale(0.95); }
 .carousel-arrow:disabled { opacity: 0.3; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .carousel-slot { animation: none; } }
+
+
+@media (max-width: 1023px) {
+  body:has(.mobile-nav) { padding-bottom: 4.75rem; }
+}
+.mobile-sheet { animation: tour-pop 0.2s ease-out both; }
