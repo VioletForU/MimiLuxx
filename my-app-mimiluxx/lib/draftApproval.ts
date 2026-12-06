@@ -17,6 +17,15 @@ type Created = {
 };
 type Skipped = { draft_id: string; reason: string };
 
+type ExtraCreated = {
+  draft_id: string;
+  task_id: string;
+  assignee_id: string;
+  title: string;
+  due_date: string | null;
+  organization_id: string;
+};
+
 export type ApproveOutcome = { status: number; body: Record<string, unknown> };
 
 const SKIP_MESSAGES: Record<string, { status: number; error: string }> = {
@@ -71,6 +80,21 @@ export async function approveAndNotify(supabase: Supabase, userId: string, draft
     return { status: msg.status, body: { error: msg.error, skipped } };
   }
 
+  // Extra assignees (025_draft_multi_assignees.sql): each one gets their own copy of the task.
+  // If that migration isn't applied there are simply no extras, and approving works as before.
+  let extras: ExtraCreated[] = [];
+  let extrasSkipped = 0;
+  const { data: extraData, error: extraError } = await supabase.rpc("create_draft_extra_tasks", {
+    p_pairs: created.map((c) => ({ draft_id: c.draft_id, task_id: c.task_id })),
+  });
+  if (extraError) {
+    if (extraError.code !== "PGRST202") console.error("extra assignees failed", extraError.code);
+  } else {
+    const r = (extraData ?? {}) as { created?: unknown; skipped?: unknown };
+    extras = (Array.isArray(r.created) ? r.created : []) as ExtraCreated[];
+    extrasSkipped = Array.isArray(r.skipped) ? r.skipped.length : 0;
+  }
+
   // Everyone who was actually assigned gets an email (the approver keeping a task is not "assigned").
   const toEmail: AssignmentMail[] = created
     .filter((c) => c.assignment !== "approver")
@@ -81,6 +105,15 @@ export async function approveAndNotify(supabase: Supabase, userId: string, draft
       dueDate: c.due_date,
       organizationId: c.organization_id,
     }));
+  for (const x of extras) {
+    toEmail.push({
+      assigneeId: x.assignee_id,
+      taskId: x.task_id,
+      title: x.title,
+      dueDate: x.due_date,
+      organizationId: x.organization_id,
+    });
+  }
 
   let emails: EmailTally = { ...NO_EMAILS };
   try {
@@ -98,8 +131,10 @@ export async function approveAndNotify(supabase: Supabase, userId: string, draft
       approved: created.length,
       approved_draft_ids: created.map((c) => c.draft_id),
       assigned_to_others: toEmail.filter((c) => c.assigneeId !== userId).length,
+      extra_tasks: extras.length,
+      extra_skipped: extrasSkipped,
       kept_by_you: created.filter((c) => c.assignment === "approver").length,
-      notified_in_app: created.filter((c) => c.in_app).length,
+      notified_in_app: created.filter((c) => c.in_app).length + extras.length,
       emails,
       skipped,
     },

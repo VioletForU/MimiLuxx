@@ -8,6 +8,9 @@ export const DRAFT_LIMITS = {
 /** Same number the database enforces in approve_task_drafts(). */
 export const MAX_APPROVE_AT_ONCE = 20;
 
+/** Same number the database enforces in set_draft_assignees(). */
+export const MAX_ASSIGNEES = 25;
+
 export const DRAFT_PRIORITIES = ["critical", "high", "normal", "low"] as const;
 export type DraftPriority = (typeof DRAFT_PRIORITIES)[number];
 
@@ -97,4 +100,17 @@ export function validateDraftPatch(input: unknown): PatchResult {
 
   if (Object.keys(patch).length === 0) return fail("Nothing to update.");
   return { ok: true, patch };
+}
+
+/** A list of 0 to MAX_ASSIGNEES distinct user ids, in the order they were picked. */
+export function validateAssigneeIds(
+  input: unknown
+): { ok: true; ids: string[] } | { ok: false; error: string } {
+  if (!Array.isArray(input)) return { ok: false, error: "assignee_ids must be a list." };
+  if (!input.every(isUuid)) return { ok: false, error: "Invalid member id." };
+  const ids = Array.from(new Set(input as string[]));
+  if (ids.length > MAX_ASSIGNEES) {
+    return { ok: false, error: `A task can have at most ${MAX_ASSIGNEES} assignees.` };
+  }
+  return { ok: true, ids };
 }
