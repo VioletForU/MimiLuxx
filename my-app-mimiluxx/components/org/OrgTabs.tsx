@@ -50,7 +50,7 @@ export default function OrgTabs({
   const current = tabs.find((t) => t.match(pathname))?.href;
 
   return (
-    <nav aria-label="Organization sections" className="no-scrollbar -mx-1 mt-6 overflow-x-auto border-b border-neutral-200">
+    <nav aria-label="Organization sections" data-tour="org-tabs" className="no-scrollbar -mx-1 mt-6 overflow-x-auto border-b border-neutral-200">
       <ul className="flex min-w-max gap-1 px-1">
         {tabs.map((t) => {
           const isCurrent = t.href === current;
@@ -60,6 +60,7 @@ export default function OrgTabs({
             <li key={t.href}>
               <Link
                 href={t.href}
+                data-tour={`tab-${t.label.toLowerCase()}`}
                 aria-current={isCurrent ? "page" : undefined}
                 aria-busy={isPending || undefined}
                 onClick={(e) => {

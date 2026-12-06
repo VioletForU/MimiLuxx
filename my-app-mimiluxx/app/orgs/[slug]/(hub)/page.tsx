@@ -70,7 +70,7 @@ export default async function OrgOverviewPage({ params }: Params) {
           )}
         </section>
 
-        <section className={widget} aria-labelledby="ann-title">
+        <section className={widget} aria-labelledby="ann-title" data-tour="org-announcements">
           <div className="flex items-center justify-between gap-3">
             <h2 id="ann-title" className={widgetTitle}>Announcements</h2>
             {canPostAnnouncements(access) && (

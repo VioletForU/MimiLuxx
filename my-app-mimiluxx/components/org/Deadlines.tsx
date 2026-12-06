@@ -29,7 +29,7 @@ export default function Deadlines({
   }
 
   return (
-    <section className={widget} aria-labelledby="deadlines-title">
+    <section className={widget} aria-labelledby="deadlines-title" data-tour="org-deadlines">
       <h2 id="deadlines-title" className={widgetTitle}>Upcoming deadlines</h2>
       {deadlines.length === 0 ? (
         <p className="mt-3 text-sm text-[#6b6b6b]">

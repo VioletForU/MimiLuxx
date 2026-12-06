@@ -16,8 +16,8 @@ export default async function TranscriptsPage({ params }: Params) {
     <section aria-labelledby="transcripts-title">
       <h2 id="transcripts-title" className={widgetTitle}>Submit transcript</h2>
       <p className="mb-5 mt-1 text-sm text-[#6b6b6b]">
-        Upload or paste meeting minutes for {org.name}. Action items are detected and turned into draft tasks you can
-        review on the{" "}
+        Upload or paste meeting minutes for {org.name} to preview the action items an AI finds in them. This is only a
+        preview and nothing is saved. To turn notes into real tasks, use the Draft Generator on the{" "}
         <Link href="/tasks" className="font-bold text-[#111111] underline underline-offset-4">
           Tasks page
         </Link>

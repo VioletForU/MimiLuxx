@@ -85,7 +85,7 @@ export default function OrgCarousel({ orgs }: { orgs: OrgCard[] }) {
 
   return (
     <main className="org-carousel relative mt-[clamp(0.5rem,3vh,2.5rem)]">
-      <section className="relative" aria-label="Choose an organization" aria-roledescription="carousel">
+      <section className="relative" aria-label="Choose an organization" aria-roledescription="carousel" data-tour="org-carousel">
         <button
           type="button"
           aria-label="Previous organization"
