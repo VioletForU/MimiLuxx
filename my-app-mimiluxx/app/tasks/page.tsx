@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import TaskBoard, { type BoardTask } from "./TaskBoard";
 import DraftGenerator from "@/components/DraftGenerator";
+import { TRANSCRIPT_ROLES } from "@/lib/transcriptAccess";
 
 
 export default async function TasksPage() {
@@ -20,12 +21,16 @@ export default async function TasksPage() {
   }
   const { data: membership } = await supabase
     .from("organization_members")
-    .select("organization_id")
+    .select("organization_id, role")
     .eq("user_id", user.id)
     .limit(1)
     .maybeSingle();
 
   let orgId = membership?.organization_id as string | undefined;
+  const { data: myProfile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  // Same rule as /api/transcripts and /api/drafts/generate: President, Committee Head or Admin.
+  const canDraft = myProfile?.role === "Admin" || TRANSCRIPT_ROLES.includes((membership?.role as string | undefined) ?? "");
+  let orgSlug: string | undefined;
   if (!orgId) {
     const { data: anyOrg } = await supabase
       .from("organizations")
@@ -33,6 +38,10 @@ export default async function TasksPage() {
       .limit(1)
       .maybeSingle();
     orgId = anyOrg?.id as string | undefined;
+  }
+  if (orgId) {
+    const { data: orgRow } = await supabase.from("organizations").select("slug").eq("id", orgId).maybeSingle();
+    orgSlug = orgRow?.slug as string | undefined;
   }
 
   const COLS = "id, title, description, status, due_date, created_at";
@@ -99,17 +108,27 @@ export default async function TasksPage() {
         loadError={loadError}
         nowIso={new Date().toISOString()}
       />
-      <div style={{ maxWidth: 1120, margin: "40px auto", padding: "0 24px" }}>
-        {orgId ? (
+      {canDraft && orgId && orgSlug && (
+        <div style={{ maxWidth: 1120, margin: "40px auto", padding: "0 24px" }}>
+          <p className="mb-4 text-sm text-[#6b6b6b]">
+            Draft tasks come from meeting transcripts.{" "}
+            <Link href={`/orgs/${orgSlug}/transcripts`} className="font-bold text-[#111111] underline underline-offset-4">
+              Submit a transcript
+            </Link>{" "}
+            to detect action items, then review the drafts below.
+          </p>
           <DraftGenerator
             organizationId={orgId}
             committeeNames={committeeNames}
             memberNames={memberNames}
           />
-        ) : (
-          <p>No organization found for this account.</p>
-        )}
-      </div>
+        </div>
+      )}
+      {!orgId && (
+        <p className="mx-auto max-w-[1120px] px-6 pb-10 text-sm text-[#6b6b6b]">
+          You&apos;re not in an organization yet, so tasks stay personal. Ask your president or adviser for an invite link to join one.
+        </p>
+      )}
     </>
   );
 }

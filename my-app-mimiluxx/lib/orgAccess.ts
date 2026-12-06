@@ -58,3 +58,12 @@ export function canEditCommittee(a: OrgAccess, committeeId: string): boolean {
 export function canPostAnnouncements(a: OrgAccess): boolean {
   return isLeadership(a) || a.headOfIds.length > 0;
 }
+
+/**
+ * May open the accountability matrix: leadership, or the head of at least one committee
+ * (the database only returns the committees they lead). Same rule as
+ * get_accountability_matrix() in 018_accountability_matrix.sql.
+ */
+export function canViewMatrix(a: OrgAccess): boolean {
+  return isLeadership(a) || a.role === "Committee Head";
+}

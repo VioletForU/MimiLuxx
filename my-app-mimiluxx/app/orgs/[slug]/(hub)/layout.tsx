@@ -3,6 +3,8 @@ import OrgHeader from "@/components/org/OrgHeader";
 import OrgTabs from "@/components/org/OrgTabs";
 import { getOrgHub } from "@/lib/orgHub";
 import { accentVars } from "@/lib/orgTheme";
+import { canViewMatrix } from "@/lib/orgAccess";
+import { canSubmitTranscript } from "@/lib/transcriptAccess";
 import { errorText } from "@/app/admin/ui";
 
 type Props = { children: React.ReactNode; params: Promise<{ slug: string }> };
@@ -27,7 +29,12 @@ export default async function OrgHubLayout({ children, params }: Props) {
           committeeCount={committees.length}
           canManage={canManage}
         />
-        <OrgTabs slug={org.slug} canManage={canManage} />
+        <OrgTabs
+          slug={org.slug}
+          canManage={canManage}
+          canViewMatrix={canViewMatrix(access)}
+          canSubmitTranscript={canSubmitTranscript(access)}
+        />
         {setupNeeded && (
           <p role="alert" className={errorText}>
             Some organization features aren&apos;t set up yet. Run supabase/migrations/015_org_hub.sql in the Supabase

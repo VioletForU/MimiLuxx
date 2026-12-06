@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import DeleteUserDialog from "../DeleteUserDialog";
 import { updateUserRole } from "@/app/actions/admin";
 import { ROLES, ROLE_LABELS, type UserRole } from "@/lib/types/roles";
 import type { AdminUser } from "@/lib/types/admin";
@@ -14,6 +15,7 @@ import {
   hint,
   initials,
   inputClass,
+  linkDanger,
   th,
   tableWrap,
   tr,
@@ -36,6 +38,9 @@ export default function UsersTab({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | UserRole>("all");
+  const [toDelete, setToDelete] = useState<AdminUser | null>(null);
+  // Hide a deleted row immediately; the server refresh then confirms it.
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
 
   async function handleRoleChange(userId: string, newRole: UserRole) {
     const previous = overrides[userId];
@@ -62,6 +67,7 @@ export default function UsersTab({
   const roleOf = (u: AdminUser): UserRole => overrides[u.id] ?? u.role;
   const q = query.trim().toLowerCase();
   const visible = users.filter((u) => {
+    if (removed.has(u.id)) return false;
     if (roleFilter !== "all" && roleOf(u) !== roleFilter) return false;
     if (!q) return true;
     return [u.full_name, u.email, u.username].some((v) => v?.toLowerCase().includes(q));
@@ -73,7 +79,7 @@ export default function UsersTab({
         Users and roles
       </h2>
       <p className={hint}>
-        Change what someone can do by changing their role. You cannot change your own.
+        Change what someone can do by changing their role, or delete an account you no longer need. You cannot change or delete your own.
       </p>
 
       {error && (
@@ -120,6 +126,7 @@ export default function UsersTab({
               <th scope="col" className={`${th} hidden md:table-cell`}>Joined</th>
               <th scope="col" className={`${th} hidden md:table-cell`}>Last sign-in</th>
               <th scope="col" className={th}>Role</th>
+              <th scope="col" className={th}><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -174,6 +181,18 @@ export default function UsersTab({
                       ))}
                     </select>
                   </td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      className={linkDanger}
+                      disabled={isSelf}
+                      title={isSelf ? "You cannot delete your own account" : undefined}
+                      onClick={() => setToDelete(u)}
+                      aria-label={`Delete ${u.full_name || u.email || "user"}`}
+                    >
+                      Delete
+                    </button>
+                  </td>
                 </tr>
               );
             })}
@@ -183,6 +202,17 @@ export default function UsersTab({
           <p className={emptyText}>No one matches that.</p>
         )}
       </div>
+      {toDelete && (
+        <DeleteUserDialog
+          user={toDelete}
+          onClose={() => setToDelete(null)}
+          onDeleted={(u) => {
+            setRemoved((cur) => new Set(cur).add(u.id));
+            setToDelete(null);
+            notify("success", `${u.full_name || u.email || "User"} was deleted.`);
+          }}
+        />
+      )}
     </section>
   );
 }
