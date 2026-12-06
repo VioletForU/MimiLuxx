@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getApprovalChain } from "@/lib/types/roles";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -19,6 +20,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Title is required" }, { status: 400 });
   }
 
+  // The approval chain depends on who is submitting (e.g. a Committee Head's
+  // proposal skips the Committee Head stage and goes straight to the President).
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+
+  const chain = getApprovalChain(profile?.role);
+
   const { data: proposal, error: proposalError } = await supabase
     .from("proposals")
     .insert({
@@ -36,11 +47,10 @@ export async function POST(request: Request) {
     );
   }
 
-  // Auto-generate the two-stage approval chain for every new proposal.
-  const { error: stagesError } = await supabase.from("approval_stages").insert([
-    { proposal_id: proposal.id, stage_order: 1, approver_role: "Committee Lead" },
-    { proposal_id: proposal.id, stage_order: 2, approver_role: "Exec Approver" },
-  ]);
+  // Auto-generate the approval chain (see getApprovalChain in lib/types/roles.ts).
+  const { error: stagesError } = await supabase.from("approval_stages").insert(
+    chain.map((stage) => ({ proposal_id: proposal.id, ...stage }))
+  );
 
   if (stagesError) {
     return NextResponse.json({ error: stagesError.message }, { status: 500 });

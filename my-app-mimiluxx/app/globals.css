@@ -56,6 +56,27 @@
   animation: pop-in 0.7s var(--ease-pop) 0.2s backwards;
 }
 
+/* Time-boxed loading bar: fills to 90% over the duration set inline
+   (see components/loading/loadingConfig.ts), then holds until the page renders. */
+@keyframes loader-fill {
+  from { width: 0%; }
+  to   { width: 90%; }
+}
+.loader-fill {
+  width: 0%;
+  animation: loader-fill 3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Submission preview panel sliding in from the right edge (components/review). */
+@keyframes panel-in {
+  from { opacity: 0; transform: translateX(24px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.panel-in { animation: panel-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .panel-in { animation: none; }
+}
+
 /* -------------------------------------------------------------------------
    3. Scrollbars
    ------------------------------------------------------------------------- */
@@ -78,6 +99,8 @@
   .reveal-pop,
   dialog[open],
   .toast { animation: none !important; }
+
+  .loader-fill { animation: none !important; width: 60%; }
 
   * { transition-duration: 0.01ms !important; }
 }
@@ -105,7 +128,7 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
 /* MimiLuxx US10: flagged announcements UI.
@@ -280,3 +303,161 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
 }
+
+/* Dashboard "Recent" table scrollbar (from public/main_dashboard_page.html) */
+.recent-scroll::-webkit-scrollbar { width: 9px; }
+.recent-scroll::-webkit-scrollbar-track { background: #D5D7DA; border-radius: 9999px; }
+.recent-scroll::-webkit-scrollbar-thumb { background: #4A4D52; border-radius: 9999px; }
+.recent-scroll::-webkit-scrollbar-thumb:hover { background: #2E3033; }
+
+/* ==========================================================================
+   Org carousel (ported from public/community_pages.css)
+   ========================================================================== */
+.org-carousel {
+  --card-w: clamp(300px, 34vw, 560px);
+  --card-h: calc(var(--card-w) * 0.83);
+  --slot-w: calc(var(--card-w) * 0.8);
+}
+.carousel-track {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-top: calc(var(--card-w) * 0.3);
+  scroll-snap-type: x mandatory;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.carousel-track::-webkit-scrollbar { display: none; }
+.carousel-track::before,
+.carousel-track::after { content: ""; flex: 0 0 calc(50% - var(--slot-w) / 2); }
+.carousel-slot {
+  --s: 0.54;
+  position: relative;
+  flex: 0 0 var(--slot-w);
+  height: var(--card-h);
+  scroll-snap-align: center;
+  animation: pop-in 0.8s var(--ease-pop) calc(0.2s + var(--i, 0) * 0.1s) both;
+}
+/* .org-card {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: var(--card-w);
+  height: var(--card-h);
+  margin-left: calc(var(--card-w) / -2);
+  transform: scale(var(--s));
+  transform-origin: center bottom;
+  will-change: transform;
+  border-radius: calc(var(--card-w) * 0.022);
+  background: linear-gradient(to bottom, var(--color-ink) 0 25%, var(--color-brand) 25% 100%);
+  display: block;
+  text-decoration: none;
+  outline: none;
+}
+.org-card:focus-visible { box-shadow: 0 0 0 4px #fff, 0 0 0 7px var(--color-brand); }
+.org-card__name {
+  position: absolute; left: 5%; bottom: 5%; max-width: 52%;
+  color: #fff; font-weight: 700; font-size: calc(var(--card-w) * 0.085);
+  line-height: 1.02; letter-spacing: -0.01em; z-index: 2;
+}
+.org-card__art {
+  position: absolute; right: -1%; bottom: 0; height: 128%; max-width: 64%;
+  width: auto; object-fit: contain; object-position: bottom right;
+  pointer-events: none; user-select: none; z-index: 1;
+} */
+
+.org-card {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: var(--card-w);
+  height: var(--card-h);
+  margin-left: calc(var(--card-w) / -2);
+  transform: scale(var(--s));
+  transform-origin: center bottom;
+  will-change: transform;
+  --u: calc(var(--card-w) / 100);
+  border-radius: calc(var(--u) * 5);
+  background: #fff;
+  box-shadow: 0 calc(var(--u) * 3) calc(var(--u) * 9) rgba(10, 12, 20, 0.18), 0 0 0 1px rgba(10, 12, 20, 0.05);
+  overflow: hidden;
+  display: block;
+  text-decoration: none;
+  outline: none;
+}
+.org-card:focus-visible { box-shadow: 0 0 0 4px #fff, 0 0 0 7px var(--color-brand); }
+.org-card__banner {
+  position: absolute; inset: 0 0 auto 0; height: 52%; overflow: hidden;
+  background:
+    radial-gradient(circle at 85% 0%, rgba(255, 255, 255, 0.35), transparent 55%),
+    linear-gradient(135deg, var(--accent), var(--color-ink));
+}
+.org-card__banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.org-card__mark {
+  position: absolute; right: 5%; bottom: -14%; z-index: 0;
+  font-size: calc(var(--u) * 34); font-weight: 900; line-height: 1; letter-spacing: -0.04em;
+  color: rgba(255, 255, 255, 0.14); user-select: none;
+}
+.org-card__banner img + .org-card__mark { display: none; }
+.org-card__role {
+  position: absolute; top: 7%; right: 5%; z-index: 1;
+  padding: calc(var(--u) * 1) calc(var(--u) * 2.8); border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92); color: var(--color-ink);
+  font-size: calc(var(--u) * 2.6); font-weight: 800;
+}
+.org-card__logo {
+  position: absolute; left: 6%; top: 52%; z-index: 2; transform: translateY(-50%);
+  width: calc(var(--u) * 17); height: calc(var(--u) * 17); border-radius: calc(var(--u) * 4.5);
+  display: grid; place-items: center; overflow: hidden;
+  background: #fff; color: var(--accent); font-size: calc(var(--u) * 6.4); font-weight: 900;
+  box-shadow: 0 0 0 calc(var(--u) * 1.2) #fff, 0 calc(var(--u) * 1.5) calc(var(--u) * 4) rgba(0, 0, 0, 0.2);
+}
+.org-card__logo img { width: 100%; height: 100%; object-fit: cover; }
+.org-card__body {
+  position: absolute; inset: 52% 0 0 0; z-index: 1;
+  padding: calc(var(--u) * 11) calc(var(--u) * 6) calc(var(--u) * 5.5);
+  display: flex; flex-direction: column; gap: calc(var(--u) * 1.4);
+}
+.org-card__name {
+  color: var(--color-ink); font-weight: 800; font-size: calc(var(--u) * 6.6);
+  line-height: 1.05; letter-spacing: -0.02em;
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.org-card__desc {
+  color: #6b6f76; font-size: calc(var(--u) * 3.2); line-height: 1.4;
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.org-card__cta {
+  margin-top: auto; align-self: flex-start;
+  padding: calc(var(--u) * 1.8) calc(var(--u) * 4.2); border-radius: 999px;
+  background: var(--color-ink); color: #fff; font-size: calc(var(--u) * 3.2); font-weight: 700;
+  transition: background-color 0.2s ease;
+}
+.org-card:hover .org-card__cta { background: var(--accent); }
+
+
+.carousel-arrow { transition: transform 0.2s var(--ease-pop), opacity 0.2s ease, background-color 0.2s ease; }
+.carousel-arrow:hover:not(:disabled) { transform: translateY(-50%) scale(1.12); background-color: var(--color-brand); color: #fff; }
+.carousel-arrow:active:not(:disabled) { transform: translateY(-50%) scale(0.95); }
+.carousel-arrow:disabled { opacity: 0.3; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .carousel-slot { animation: none; } }
+
+
+@media (max-width: 1023px) {
+  body:has(.mobile-nav) { padding-bottom: 4.75rem; }
+}
+.mobile-sheet { animation: tour-pop 0.2s ease-out both; }
+/*for FEATURE/US16-ONBOARDING features*/
+@keyframes tour-pop {
+  from { opacity: 0; translate: 0 8px; scale: 0.97; }
+  to   { opacity: 1; translate: 0 0; scale: 1; }
+}
+.tour-pop { animation: tour-pop 0.3s ease-out both; }
+
+@keyframes tour-pulse {
+  0%, 100% { box-shadow: 0 0 0 9999px rgba(0,0,0,0.6), 0 0 0 3px #E5252A, 0 0 0 3px rgba(229,37,42,0.4); }
+  50%      { box-shadow: 0 0 0 9999px rgba(0,0,0,0.6), 0 0 0 3px #E5252A, 0 0 0 10px rgba(229,37,42,0); }
+}
+.tour-ring { animation: tour-pulse 1.8s ease-out infinite; }
