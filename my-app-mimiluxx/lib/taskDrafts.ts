@@ -5,6 +5,9 @@ export const DRAFT_LIMITS = {
   maxItems: 20,
 } as const;
 
+/** Same number the database enforces in approve_task_drafts(). */
+export const MAX_APPROVE_AT_ONCE = 20;
+
 export const DRAFT_PRIORITIES = ["critical", "high", "normal", "low"] as const;
 export type DraftPriority = (typeof DRAFT_PRIORITIES)[number];
 

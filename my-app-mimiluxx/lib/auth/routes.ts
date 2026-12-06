@@ -3,7 +3,10 @@
  * (Default-deny: a new page is protected automatically unless it is listed here.)
  */
 const PUBLIC_EXACT = ["/", "/login", "/signup", "/forgot-password", "/reset-password", "/unauthorized"];
-const PUBLIC_PREFIXES = ["/auth/"]; // email-confirmation and password-reset callbacks
+const PUBLIC_PREFIXES = [
+  "/auth/", // email-confirmation and password-reset callbacks
+  "/api/cron/", // called by a scheduler, not a person: each route checks its own CRON_SECRET
+];
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_EXACT.includes(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
