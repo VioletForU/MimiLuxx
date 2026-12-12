@@ -5,6 +5,7 @@ import { routeStages } from "@/lib/stageRouting";
 import type { Proposal, ApprovalStage } from "@/lib/types/proposal";
 import ProposalsPanel, { type ProposalRow } from "./ProposalsPanel";
 import AppSidebar from "@/components/app_navigation/AppSidebar";
+import { AvatarStack, type Person } from "@/components/Avatar";
 import { sortAnnouncements, statusOf, type Announcement } from "@/lib/announcements";
 
 type Props = { searchParams: Promise<{ tab?: string }> };
@@ -89,6 +90,19 @@ async function TasksContent({ userId }: { userId: string }) {
     }
   }
 
+  // The members' profile pictures for each Quick Access card. Cards just stay plain if this can't load.
+  const peopleByOrg = new Map<string, Person[]>();
+  await Promise.all(
+    quickOrgs.map(async (o) => {
+      const { data } = await supabase.rpc("get_org_members", { p_org: o.id });
+      const rows = (data ?? []) as { full_name?: string | null; username?: string | null; email?: string | null; avatar_url?: string | null }[];
+      peopleByOrg.set(
+        o.id,
+        rows.map((m) => ({ name: m.full_name || m.username || m.email || "Member", avatarUrl: m.avatar_url ?? null }))
+      );
+    })
+  );
+
   return (
     <div className="flex flex-col gap-9">
       {/* QUICK ACCESS */}
@@ -119,11 +133,12 @@ async function TasksContent({ userId }: { userId: string }) {
                     <h4 className="truncate text-[13px] font-bold leading-tight text-white">{org.name}</h4>
                     <p className="mt-0.5 text-[10px] leading-tight text-[#888888]">{org.role}</p>
                   </div>
-                  <div className="flex shrink-0 items-center -space-x-1.5">
-                    <div className="h-4 w-4 rounded-full border border-[#111] bg-white" />
-                    <div className="h-4 w-4 rounded-full border border-[#111] bg-white" />
-                    <div className="h-4 w-4 rounded-full border border-[#111] bg-white" />
-                  </div>
+                  <AvatarStack
+                    people={peopleByOrg.get(org.id) ?? []}
+                    size="sm"
+                    ring="ring-[#111]"
+                    label={`${(peopleByOrg.get(org.id) ?? []).length} members`}
+                  />
                 </div>
               </Link>
             ))}
@@ -157,7 +172,7 @@ async function TasksContent({ userId }: { userId: string }) {
                     <tr key={task.id} className="group transition-colors hover:bg-[#FAFAFA]">
                       <td className="py-3.5">
                         <Link
-                          href={`/tasks/${task.id}/edit`}
+                          href={`/tasks?open=${task.id}`}
                           className="flex items-center gap-3 no-underline"
                         >
                           <Icon
@@ -206,17 +221,11 @@ async function TasksContent({ userId }: { userId: string }) {
   );
 }
 
-/* ---------- Proposals view (unchanged logic) ---------- */
-async function ProposalsContent({ userId }: { userId: string }) {
+/* ---------- Proposals view ---------- */
+async function ProposalsContent() {
   const supabase = await createClient();
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", userId)
-    .single();
-  const myRole = profile?.role ?? "Member";
-
+  // Row-level security limits this to proposals the person is involved in.
   const { data: proposals, error } = await supabase
     .from("proposals")
     .select("*")
@@ -236,11 +245,24 @@ async function ProposalsContent({ userId }: { userId: string }) {
       .select("id, full_name, email")
       .in("id", [...new Set(list.map((p) => p.submitted_by))]);
 
-    rows = list.map((proposal) => {
+    const withActive = list.map((proposal) => {
       const proposalStages = (stages ?? []).filter(
         (s: ApprovalStage) => s.proposal_id === proposal.id
       );
-      const active = routeStages(proposal, proposalStages).find((s) => s.isActive);
+      return { proposal, active: routeStages(proposal, proposalStages).find((s) => s.isActive) };
+    });
+
+    // "My turn" = the database says I can decide the active stage (my role in THAT
+    // organization or committee, or I'm the backup for an overdue stage).
+    const myTurn = await Promise.all(
+      withActive.map(async ({ active }) => {
+        if (!active) return false;
+        const { data } = await supabase.rpc("stage_actor_kind", { p_stage: active.id });
+        return !!data;
+      })
+    );
+
+    rows = withActive.map(({ proposal, active }, i) => {
       const submitter = (submitters ?? []).find(
         (p: { id: string }) => p.id === proposal.submitted_by
       );
@@ -249,7 +271,7 @@ async function ProposalsContent({ userId }: { userId: string }) {
         proposal,
         submitterName: submitter?.full_name || submitter?.email || "Unknown",
         awaitingRole: active?.approver_role ?? null,
-        isMyTurn: !!active && active.approver_role === myRole,
+        isMyTurn: myTurn[i],
       };
     });
 
@@ -418,7 +440,7 @@ export default async function DashboardPage({ searchParams }: Props) {
               </div>
             )}
             {activeTab === "proposals" ? (
-              <ProposalsContent userId={user.id} />
+              <ProposalsContent />
             ) : (
               <TasksContent userId={user.id} />
             )}

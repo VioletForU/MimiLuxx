@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import TaskBoard, { type BoardTask } from "./TaskBoard";
-import DraftGenerator from "@/components/DraftGenerator";
 
 
-export default async function TasksPage() {
+type Props = { searchParams: Promise<{ created?: string; open?: string; failed?: string }> };
+
+export default async function TasksPage({ searchParams }: Props) {
+  const { created, open, failed } = await searchParams;
   const supabase = await createClient();
   const {
     data: { user },
@@ -18,23 +20,6 @@ export default async function TasksPage() {
       </main>
     );
   }
-  const { data: membership } = await supabase
-    .from("organization_members")
-    .select("organization_id")
-    .eq("user_id", user.id)
-    .limit(1)
-    .maybeSingle();
-
-  let orgId = membership?.organization_id as string | undefined;
-  if (!orgId) {
-    const { data: anyOrg } = await supabase
-      .from("organizations")
-      .select("id")
-      .limit(1)
-      .maybeSingle();
-    orgId = anyOrg?.id as string | undefined;
-  }
-
   const COLS = "id, title, description, status, due_date, created_at";
   // Ask for the richest version first and fall back if a migration hasn't been run yet:
   // organization_id comes from 016, the attachment count from 006. The list works either way.
@@ -79,37 +64,16 @@ export default async function TasksPage() {
   });
 
 
-    const committeeNames: Record<string, string> = {};
-  const memberNames: Record<string, string> = {};
-  if (orgId) {
-    const [c, m] = await Promise.all([
-      supabase.from("committees").select("id, name").eq("organization_id", orgId),
-      supabase.rpc("get_org_members", { p_org: orgId }),
-    ]);
-    for (const x of c.data ?? []) committeeNames[x.id] = x.name;
-    for (const x of (m.data ?? []) as { user_id: string; full_name: string | null }[]) {
-      memberNames[x.user_id] = x.full_name ?? "Member";
-    }
-  }
-
-       return (
+  return (
     <>
       <TaskBoard
         tasks={rows}
         loadError={loadError}
         nowIso={new Date().toISOString()}
+        createdId={created ?? null}
+        openId={open ?? (Number(failed) > 0 ? created ?? null : null)}
+        failedUploads={Number(failed) || 0}
       />
-      <div style={{ maxWidth: 1120, margin: "40px auto", padding: "0 24px" }}>
-        {orgId ? (
-          <DraftGenerator
-            organizationId={orgId}
-            committeeNames={committeeNames}
-            memberNames={memberNames}
-          />
-        ) : (
-          <p>No organization found for this account.</p>
-        )}
-      </div>
     </>
   );
 }

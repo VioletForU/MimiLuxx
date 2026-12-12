@@ -15,7 +15,7 @@ export function friendlyAuthError(message: string): string {
     return "An account with this email already exists. Try logging in instead.";
   }
   if (m.includes("database error saving new user")) {
-    return "We couldn't create your account. That username may already be taken, so try a different one.";
+    return "We couldn't create your account. Make sure you're using your institutional email, and try a different username if that one is taken.";
   }
   if (m.includes("error sending") && m.includes("email")) {
     return "We couldn't send the email. Please try again in a few minutes.";

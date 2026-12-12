@@ -82,3 +82,81 @@ export function taskScopeError(message: string): string {
     ? "Organization tasks aren't set up yet. Run supabase/migrations/016_multi_committee_task_scope.sql."
     : message;
 }
+
+export type AssigneeOption = { user_id: string; name: string; avatarUrl?: string | null };
+
+/** The people each organization's tasks can be assigned to: its members, by name. Keyed by organization id. */
+export async function listAssignees(supabase: Supabase, organizationIds: string[]): Promise<Record<string, AssigneeOption[]>> {
+  const result: Record<string, AssigneeOption[]> = {};
+  await Promise.all(
+    organizationIds.map(async (id) => {
+      const { data } = await supabase.rpc("get_org_members", { p_org: id });
+      const rows = (data ?? []) as { user_id: string; full_name?: string | null; username?: string | null; email?: string | null; avatar_url?: string | null }[];
+      result[id] = rows
+        .map((m) => ({ user_id: m.user_id, name: m.full_name || m.username || m.email || "Unnamed member", avatarUrl: m.avatar_url ?? null }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    })
+  );
+  return result;
+}
+
+export const MAX_ASSIGNEES = 20;
+
+/**
+ * Checks the people a task is being assigned to. Returns the cleaned list of user ids (no
+ * duplicates; empty means nobody). Throws a friendly Error if someone isn't a member of the
+ * organization, or the task isn't an organization task.
+ */
+export async function resolveAssignees(
+  supabase: Supabase,
+  organizationId: string | null,
+  raw: unknown
+): Promise<string[]> {
+  if (raw === null || raw === undefined || raw === "") return [];
+  if (!Array.isArray(raw)) throw new Error("Choose valid people to assign.");
+  const ids = Array.from(new Set(raw));
+  if (ids.length === 0) return [];
+  if (ids.length > MAX_ASSIGNEES) throw new Error(`A task can have at most ${MAX_ASSIGNEES} assignees.`);
+  if (!ids.every((id): id is string => typeof id === "string" && UUID_RE.test(id))) {
+    throw new Error("Choose valid people to assign.");
+  }
+  if (!organizationId) throw new Error("Only organization tasks can be assigned to someone.");
+  const { data: members } = await supabase
+    .from("organization_members")
+    .select("user_id")
+    .eq("organization_id", organizationId)
+    .in("user_id", ids);
+  if ((members ?? []).length !== ids.length) throw new Error("Everyone assigned must be a member of the organization.");
+  return ids;
+}
+
+/** Who a task is assigned to. Empty if nobody, or if migration 024 hasn't been run yet. */
+export async function getAssigneeIds(supabase: Supabase, taskId: string): Promise<string[]> {
+  const { data, error } = await supabase.from("task_assignees").select("user_id").eq("task_id", taskId);
+  if (error) return [];
+  return (data ?? []).map((r) => r.user_id as string);
+}
+
+/** Makes the task's assignees exactly `wanted`. Returns an error message, or null on success. */
+export async function syncAssignees(supabase: Supabase, taskId: string, wanted: string[]): Promise<string | null> {
+  const { data, error } = await supabase.from("task_assignees").select("user_id").eq("task_id", taskId);
+  if (error) return assigneeSetupError(error.message);
+  const current = (data ?? []).map((r) => r.user_id as string);
+  const remove = current.filter((id) => !wanted.includes(id));
+  const add = wanted.filter((id) => !current.includes(id));
+  if (remove.length > 0) {
+    const res = await supabase.from("task_assignees").delete().eq("task_id", taskId).in("user_id", remove);
+    if (res.error) return assigneeSetupError(res.error.message);
+  }
+  if (add.length > 0) {
+    const res = await supabase.from("task_assignees").insert(add.map((user_id) => ({ task_id: taskId, user_id })));
+    if (res.error) return assigneeSetupError(res.error.message);
+  }
+  return null;
+}
+
+function assigneeSetupError(message: string): string {
+  return /task_assignees|schema cache/.test(message)
+    ? "Assigning tasks isn't set up yet. Run supabase/migrations/024_task_assignees.sql."
+    : message;
+}

@@ -31,6 +31,7 @@ export default function OrgTabs({ slug, canManage }: { slug: string; canManage: 
     { href: `${base}/committees`, label: "Committees", match: (p) => p.startsWith(`${base}/committees`) },
     { href: `${base}/folders`, label: "Folders", match: (p) => p.startsWith(`${base}/folders`) },
   ];
+  if (canManage) tabs.push({ href: `${base}/transcript`, label: "Transcript", match: (p) => p.startsWith(`${base}/transcript`) });
   if (canManage) tabs.push({ href: `${base}/settings`, label: "Settings", match: (p) => p.startsWith(`${base}/settings`) });
 
   const current = tabs.find((t) => t.match(pathname))?.href;

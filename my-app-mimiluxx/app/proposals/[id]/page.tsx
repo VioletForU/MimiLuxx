@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { routeStages } from "@/lib/stageRouting";
+import { UUID_RE } from "@/lib/proposals";
+import type { ProposalEvent } from "@/lib/types/proposal";
 import ApprovalTracker from "./ApprovalTracker";
 
 type Params = { params: Promise<{ id: string }> };
@@ -28,16 +31,41 @@ export default async function ProposalDetailPage({ params }: Params) {
     );
   }
 
-  const { data: proposal } = await supabase.from("proposals").select("*").eq("id", id).single();
+  if (!UUID_RE.test(id)) notFound();
+  // Row-level security: this only returns the proposal if the person is involved in it.
+  const { data: proposal } = await supabase.from("proposals").select("*").eq("id", id).maybeSingle();
   if (!proposal) notFound();
 
-  const { data: stages } = await supabase
-    .from("approval_stages")
-    .select("*")
-    .eq("proposal_id", id)
-    .order("stage_order", { ascending: true });
+  const [{ data: stages }, { data: eventRows }, orgRes, committeeRes] = await Promise.all([
+    supabase.from("approval_stages").select("*").eq("proposal_id", id).order("stage_order", { ascending: true }),
+    supabase.from("proposal_events").select("*").eq("proposal_id", id).order("created_at"),
+    proposal.organization_id
+      ? supabase.from("organizations").select("name").eq("id", proposal.organization_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    proposal.committee_id
+      ? supabase.from("committees").select("name").eq("id", proposal.committee_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const events = (eventRows ?? []) as ProposalEvent[];
 
-  const approverIds = [...new Set((stages ?? []).map((s) => s.approved_by).filter(Boolean))] as string[];
+  // Can I decide the active stage? The database answers, with the same rule approvals use.
+  const active = routeStages(proposal, stages ?? []).find((s) => s.isActive);
+  const { data: actorKind } = active
+    ? await supabase.rpc("stage_actor_kind", { p_stage: active.id })
+    : { data: null };
+
+  // Role shown for each person: their role in THIS organization.
+  const { data: orgRoles } = proposal.organization_id
+    ? await supabase.from("organization_members").select("user_id, role").eq("organization_id", proposal.organization_id)
+    : { data: [] as { user_id: string; role: string }[] };
+  const orgRoleOf = (uid: string) => (orgRoles ?? []).find((r) => r.user_id === uid)?.role ?? null;
+
+  const approverIds = [
+    ...new Set([
+      ...(stages ?? []).map((s) => s.approved_by),
+      ...events.map((e) => e.actor_id),
+    ].filter(Boolean)),
+  ] as string[];
   const { data: people } = await supabase
     .from("profiles")
     .select("id, full_name, email, role")
@@ -81,9 +109,17 @@ export default async function ProposalDetailPage({ params }: Params) {
         <ApprovalTracker
           proposal={proposal}
           stages={stages ?? []}
-          userRole={me?.role ?? "Member"}
+          events={events}
+          actorKind={(actorKind as "holder" | "backup" | null) ?? null}
+          isSubmitter={proposal.submitted_by === user.id}
+          userRole={orgRoleOf(user.id) ?? me?.role ?? "Member"}
           submitterName={submitter?.full_name || submitter?.email || "Unknown"}
-          submitterRole={submitter?.role ?? "Member"}
+          submitterRole={orgRoleOf(proposal.submitted_by) ?? submitter?.role ?? "Member"}
+          orgLabel={
+            orgRes.data
+              ? `${orgRes.data.name}${committeeRes.data ? ` · ${committeeRes.data.name} committee` : ""}`
+              : null
+          }
           approverNames={approverNames}
           statusBadgeClass={STATUS_BADGE[proposal.status]}
         />

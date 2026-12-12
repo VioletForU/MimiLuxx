@@ -70,6 +70,7 @@ export default async function CommitteeFoldersPage({ params }: Params) {
                 href={open ? `/orgs/${org.slug}/folders/${committee.id}/${m.user_id}` : undefined}
                 lockedReason="Only committee leads can open other members' folders."
                 highlight={mine}
+                people={[{ name: displayName(m), avatarUrl: m.avatar_url }]}
               />
             );
           })}

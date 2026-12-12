@@ -3,7 +3,8 @@
  * (Default-deny: a new page is protected automatically unless it is listed here.)
  */
 const PUBLIC_EXACT = ["/", "/login", "/signup", "/forgot-password", "/reset-password", "/unauthorized"];
-const PUBLIC_PREFIXES = ["/auth/"]; // email-confirmation and password-reset callbacks
+// "/api/cron/" is called by Vercel Cron without a login; each cron route checks CRON_SECRET itself.
+const PUBLIC_PREFIXES = ["/auth/", "/api/cron/"]; // also email-confirmation and password-reset callbacks
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_EXACT.includes(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));

@@ -2,7 +2,7 @@ import Link from "next/link";
 import PageFrame from "@/components/app_navigation/PageFrame";
 import FolderCard from "@/components/folders/FolderCard";
 import FolderSearch from "@/components/folders/FolderSearch";
-import { loadOrgContext } from "@/lib/orgFolders";
+import { displayName, loadOrgContext } from "@/lib/orgFolders";
 import { canOpenCommittee, isOrgManager } from "@/lib/orgAccess";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -53,7 +53,8 @@ export default async function OrgFoldersPage({ params }: Params) {
       ) : (
         <div className="grid grid-cols-2 gap-5 md:grid-cols-3 xl:grid-cols-4">
           {committees.map((c) => {
-            const count = members.filter((m) => m.committee_ids.includes(c.id)).length;
+            const inCommittee = members.filter((m) => m.committee_ids.includes(c.id));
+            const count = inCommittee.length;
             const open = canOpenCommittee(access, c.id);
             const mine = access.committeeIds.includes(c.id);
             return (
@@ -64,6 +65,7 @@ export default async function OrgFoldersPage({ params }: Params) {
                 href={open ? `/orgs/${org.slug}/folders/${c.id}` : undefined}
                 lockedReason="You can only open committees you belong to."
                 highlight={mine}
+                people={inCommittee.map((m) => ({ name: displayName(m), avatarUrl: m.avatar_url }))}
               />
             );
           })}

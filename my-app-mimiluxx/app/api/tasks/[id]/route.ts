@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getTaskAccess, resolveTaskOrg, taskScopeError } from "@/lib/taskAccess";
+import { getAssigneeIds, getTaskAccess, resolveAssignees, resolveTaskOrg, syncAssignees, taskScopeError } from "@/lib/taskAccess";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -33,6 +33,7 @@ export async function GET(_request: Request, { params }: Params) {
     is_owner: access.isOwner,
     can_edit: access.canEdit,
     organization_name: access.organizationName,
+    assignee_ids: await getAssigneeIds(supabase, id),
   });
 }
 
@@ -73,10 +74,29 @@ export async function PUT(request: Request, { params }: Params) {
     }
   }
 
+  // Who it's assigned to, checked against the organization the task ends up in. Left alone when the
+  // caller doesn't send it (a move to another organization clears it in the database).
+  let assigneeIds: string[] | null = null;
+  if ("assignee_ids" in body) {
+    const finalOrg = "organization_id" in update
+      ? (update.organization_id as string | null)
+      : ((access.task.organization_id as string | null | undefined) ?? null);
+    try {
+      assigneeIds = await resolveAssignees(supabase, finalOrg, body.assignee_ids);
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : "Invalid assignees." }, { status: 400 });
+    }
+  }
+
   const { data, error } = await supabase.from("tasks").update(update).eq("id", id).select().single();
 
   if (error || !data) {
     return NextResponse.json({ error: error ? taskScopeError(error.message) : "Could not update task" }, { status: 500 });
+  }
+
+  if (assigneeIds !== null) {
+    const problem = await syncAssignees(supabase, id, assigneeIds);
+    if (problem) return NextResponse.json({ error: problem }, { status: 500 });
   }
 
   return NextResponse.json({ task: data });

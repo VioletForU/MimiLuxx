@@ -2,7 +2,7 @@ import PageFrame from "@/components/app_navigation/PageFrame";
 import NewTaskForm from "./NewTaskForm";
 import { requireUser } from "@/lib/supabase/requireUser";
 import { createClient } from "@/lib/supabase/server";
-import { listMyOrganizations } from "@/lib/taskAccess";
+import { listAssignees, listMyOrganizations } from "@/lib/taskAccess";
 
 export const metadata = { title: "New Task · MimiLuxx" };
 
@@ -16,6 +16,7 @@ export default async function NewTaskPage({ searchParams }: Props) {
   // Tasks tab) pre-selects one.
   const supabase = await createClient();
   const organizations = await listMyOrganizations(supabase, user.id);
+  const assignees = await listAssignees(supabase, organizations.map((o) => o.id));
   const preselected = orgSlug ? organizations.find((o) => o.slug === orgSlug) ?? null : null;
 
   return (
@@ -29,7 +30,9 @@ export default async function NewTaskPage({ searchParams }: Props) {
     >
       <NewTaskForm
         organizations={organizations.map((o) => ({ id: o.id, name: o.name }))}
+        assignees={assignees}
         defaultOrganizationId={preselected?.id ?? ""}
+        returnTo={preselected ? `/orgs/${preselected.slug}/tasks` : "/tasks"}
       />
     </PageFrame>
   );

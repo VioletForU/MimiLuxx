@@ -2,10 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { Proposal, ApprovalStage } from "@/lib/types/proposal";
+import type { Proposal, ApprovalStage, ProposalEvent } from "@/lib/types/proposal";
 import { routeStages } from "@/lib/stageRouting";
 
-type Stage = ApprovalStage & { rejection_reason?: string | null };
+type Stage = ApprovalStage;
+
+const EVENT_TEXT: Record<ProposalEvent["action"], string> = {
+  submitted: "Submitted",
+  approved: "Approved",
+  rejected: "Rejected",
+  resubmitted: "Resubmitted",
+};
 
 function fmt(iso: string | null | undefined) {
   if (!iso) return "";
@@ -22,25 +29,62 @@ const NODE: Record<string, string> = {
 export default function ApprovalTracker({
   proposal,
   stages,
+  events,
+  actorKind,
+  isSubmitter,
   userRole,
   submitterName,
   submitterRole,
+  orgLabel,
   approverNames,
   statusBadgeClass,
 }: {
   proposal: Proposal;
   stages: Stage[];
+  events: ProposalEvent[];
+  /** From the database: "holder" (your stage), "backup" (you may step in), or null. */
+  actorKind: "holder" | "backup" | null;
+  isSubmitter: boolean;
   userRole: string;
   submitterName: string;
   submitterRole: string;
+  /** e.g. "Student Council · Logistics committee" */
+  orgLabel: string | null;
   approverNames: Record<string, string>;
   statusBadgeClass: string;
 }) {
   const router = useRouter();
-  const routed = routeStages(proposal, stages) as (ReturnType<typeof routeStages>[number] & { rejection_reason?: string | null })[];
+  const routed = routeStages(proposal, stages);
   const active = routed.find((s) => s.isActive) ?? null;
-  const isSignatory = !!active && active.approver_role === userRole;
+  const isSignatory = !!active && actorKind !== null;
   const decided = proposal.status !== "pending";
+  const canResubmit = isSubmitter && proposal.status === "rejected";
+
+  const [editTitle, setEditTitle] = useState(proposal.title);
+  const [editDescription, setEditDescription] = useState(proposal.description ?? "");
+  const [resubmitting, setResubmitting] = useState(false);
+
+  async function resubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTitle.trim()) {
+      setError("Give the proposal a title.");
+      return;
+    }
+    setError(null);
+    setResubmitting(true);
+    const res = await fetch(`/api/proposals/${proposal.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "resubmit", title: editTitle, description: editDescription }),
+    });
+    setResubmitting(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || "Could not resubmit this proposal.");
+      return;
+    }
+    router.refresh();
+  }
 
   const [drawer, setDrawer] = useState(false);
   const [reason, setReason] = useState("");
@@ -81,7 +125,11 @@ export default function ApprovalTracker({
             <p className="mt-1 text-sm text-ink/60">
               Requested by <strong className="text-ink">{submitterName}</strong> · {submitterRole}
             </p>
-            <p className="text-sm text-ink/60" suppressHydrationWarning>Submitted {fmt(proposal.created_at)}</p>
+            {orgLabel && <p className="text-sm text-ink/60">{orgLabel}</p>}
+            <p className="text-sm text-ink/60" suppressHydrationWarning>
+              Submitted {fmt(proposal.submitted_at ?? proposal.created_at)}
+              {(proposal.revision ?? 1) > 1 && ` · revision ${proposal.revision}`}
+            </p>
           </div>
           <span className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${statusBadgeClass}`}>{proposal.status}</span>
         </div>
@@ -100,11 +148,15 @@ export default function ApprovalTracker({
           <p>
             {decided
               ? `This request is ${proposal.status}.`
-              : isSignatory
-                ? `You are the assigned signatory (${active!.approver_role}). Review the request, then approve or reject it.`
-                : active
-                  ? `Waiting on the ${active.approver_role}. You are signed in as ${userRole}, so you can view this request but not decide it.`
-                  : "No stage is waiting for a decision."}
+              : isSignatory && actorKind === "backup"
+                ? `You can step in as backup: the ${active!.approver_role} stage is overdue or has nobody assigned. Your decision is recorded as a backup sign-off.`
+                : isSignatory
+                  ? `You are the assigned signatory (${active!.approver_role}). Review the request, then approve or reject it.`
+                  : active
+                    ? isSubmitter
+                      ? `Waiting on the ${active.approver_role}. They've been notified, and you'll be notified when it moves.`
+                      : `Waiting on the ${active.approver_role}. You are signed in as ${userRole}, so you can view this request but not decide it.`
+                    : "No stage is waiting for a decision."}
           </p>
         </div>
 
@@ -202,6 +254,39 @@ export default function ApprovalTracker({
             )}
           </div>
         )}
+
+        {canResubmit && (
+          <form onSubmit={resubmit} className="mt-5 grid gap-3 rounded-xl border border-ink/15 bg-neutral-50 p-4">
+            <div>
+              <p className="text-sm font-extrabold">Fix it and resubmit</p>
+              <p className="text-xs text-ink/60">
+                Edit your proposal to address the feedback above. It goes back to stage 1 as revision{" "}
+                {(proposal.revision ?? 1) + 1}; the earlier decisions stay in the history.
+              </p>
+            </div>
+            <label htmlFor="resubmit-title" className="text-sm font-bold">Title</label>
+            <input
+              id="resubmit-title"
+              value={editTitle}
+              maxLength={150}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="h-10 rounded-lg border border-ink/25 bg-white px-3 text-sm outline-none focus:ring-4 focus:ring-brand/25"
+            />
+            <label htmlFor="resubmit-description" className="text-sm font-bold">Description</label>
+            <textarea
+              id="resubmit-description"
+              rows={6}
+              value={editDescription}
+              onChange={(e) => setEditDescription(e.target.value)}
+              className="rounded-lg border border-ink/25 bg-white p-3 text-sm outline-none focus:ring-4 focus:ring-brand/25"
+            />
+            <div>
+              <button type="submit" disabled={resubmitting} className="h-10 rounded-full bg-ink px-5 text-sm font-extrabold text-white disabled:opacity-40">
+                {resubmitting ? "Resubmitting…" : "Resubmit proposal"}
+              </button>
+            </div>
+          </form>
+        )}
       </section>
 
       {/* SIGN-OFF QUEUE */}
@@ -213,7 +298,7 @@ export default function ApprovalTracker({
             <span className={`grid size-7 shrink-0 place-items-center rounded-full border-2 text-xs font-extrabold ${NODE.done}`}>1</span>
             <div>
               <p className="text-sm font-extrabold">Submitted</p>
-              <p className="text-xs text-ink/60" suppressHydrationWarning>{submitterName} · {fmt(proposal.created_at)}</p>
+              <p className="text-xs text-ink/60" suppressHydrationWarning>{submitterName} · {fmt(proposal.submitted_at ?? proposal.created_at)}</p>
             </div>
           </li>
           {routed.map((s, i) => {
@@ -227,7 +312,7 @@ export default function ApprovalTracker({
                   </p>
                   <p className="text-xs text-ink/60" suppressHydrationWarning>
                     {s.status !== "pending" && s.approved_by
-                      ? `${approverNames[s.approved_by] ?? "Unknown"} · ${fmt(s.approved_at)}`
+                      ? `${approverNames[s.approved_by] ?? "Unknown"}${s.decided_as === "backup" ? " (backup)" : ""} · ${fmt(s.approved_at)}`
                       : s.isActive
                         ? "Waiting for decision"
                         : s.isLocked
@@ -246,6 +331,25 @@ export default function ApprovalTracker({
             </div>
           </li>
         </ol>
+
+        {events.length > 1 && (
+          <div className="mt-6 border-t border-ink/10 pt-4">
+            <h3 className="text-sm font-extrabold">History</h3>
+            <ol className="mt-3 grid gap-3">
+              {events.map((ev) => (
+                <li key={ev.id} className="text-xs text-ink/70">
+                  <p suppressHydrationWarning>
+                    <strong className="text-ink">{EVENT_TEXT[ev.action]}</strong>
+                    {ev.stage_order ? ` stage ${ev.stage_order}` : ""} · rev {ev.revision} ·{" "}
+                    {(ev.actor_id && approverNames[ev.actor_id]) || "Unknown"}
+                    {ev.as_role ? ` (${ev.as_role})` : ""} · {fmt(ev.created_at)}
+                  </p>
+                  {ev.reason && <p className="mt-0.5 italic">&ldquo;{ev.reason}&rdquo;</p>}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
       </aside>
     </div>
   );

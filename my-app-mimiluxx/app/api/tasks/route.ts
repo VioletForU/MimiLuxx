@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { resolveTaskOrg, taskScopeError } from "@/lib/taskAccess";
+import { resolveAssignees, resolveTaskOrg, syncAssignees, taskScopeError } from "@/lib/taskAccess";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -28,6 +28,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Invalid organization." }, { status: 403 });
   }
 
+  let assigneeIds: string[];
+  try {
+    assigneeIds = await resolveAssignees(supabase, organizationId, body.assignee_ids);
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Invalid assignee." }, { status: 400 });
+  }
+
   const { data, error } = await supabase
     .from("tasks")
     .insert({
@@ -44,6 +51,15 @@ export async function POST(request: Request) {
 
   if (error) {
     return NextResponse.json({ error: taskScopeError(error.message) }, { status: 500 });
+  }
+
+  if (assigneeIds.length > 0) {
+    const problem = await syncAssignees(supabase, data.id as string, assigneeIds);
+    if (problem) {
+      // Don't leave a half-made task behind.
+      await supabase.from("tasks").delete().eq("id", data.id);
+      return NextResponse.json({ error: problem }, { status: 500 });
+    }
   }
 
   return NextResponse.json({ task: data }, { status: 201 });

@@ -30,8 +30,10 @@ export function routeStages(
     ...stage,
     isActive: index === activeIndex,
     isLocked: activeIndex !== -1 && index > activeIndex,
+    // The database records when each stage started; older rows fall back to the old rule.
     startedAt:
-      index === 0 ? proposal.created_at : sorted[index - 1]?.approved_at ?? null,
+      stage.started_at ??
+      (index === 0 ? proposal.submitted_at ?? proposal.created_at : sorted[index - 1]?.approved_at ?? null),
   }));
 }
 

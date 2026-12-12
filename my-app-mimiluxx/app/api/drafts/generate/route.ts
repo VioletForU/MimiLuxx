@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { isSameOrigin, json, readJson } from "@/lib/apiGuards";
 import { DRAFT_COLUMNS, cleanLine, cleanText, isUuid } from "@/lib/taskDrafts";
+import { ORG_MANAGER_ROLES } from "@/lib/types/roles";
 import { ExtractionError, extractDrafts, getModel } from "@/lib/ai/extractDrafts";
 
 export const maxDuration = 60;
@@ -46,6 +47,19 @@ export async function POST(request: Request) {
     supabase.rpc("is_app_admin"),
   ]);
   if (!isMember && !isAdmin) return json({ error: "Organization not found" }, 404);
+
+  // Turning a transcript into tasks is for the organization's President / Adviser (or an Admin).
+  if (!isAdmin) {
+    const { data: me } = await supabase
+      .from("organization_members")
+      .select("role")
+      .eq("organization_id", orgId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!me?.role || !(ORG_MANAGER_ROLES as string[]).includes(me.role as string)) {
+      return json({ error: "Only the President or Adviser can do this." }, 403);
+    }
+  }
 
   // Cost control: a per-person hourly limit (every processed transcript is a batch).
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();

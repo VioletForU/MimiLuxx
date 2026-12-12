@@ -83,6 +83,11 @@ export const ORG_CREATOR_ROLES: UserRole[] = ["Admin", "President", "Adviser"];
 export const MAX_ORGANIZATIONS_PER_CREATOR = 2;
 export const MAX_COMMITTEES_PER_ORGANIZATION = 10;
 
+/**
+ * PREVIEW ONLY. The real routing is decided by the database (proposal_chain_for() in
+ * supabase/migrations/021_proposal_workflow.sql), using the person's role in the
+ * organization they submit to. Keep this in sync with that function.
+ */
 /** Who signs off each stage of a proposal, in order (the full, default chain). */
 export const APPROVAL_CHAIN: { stage_order: number; approver_role: UserRole }[] = [
   { stage_order: 1, approver_role: "Committee Head" },
@@ -110,14 +115,27 @@ const APPROVERS_BY_SUBMITTER: Record<UserRole, UserRole[]> = {
   Admin: ["President"],
 };
 
-/** Approval stages (numbered from 1) for a proposal submitted by `submitterRole`. */
+/**
+ * Approval stages (numbered from 1) for a proposal submitted by `submitterRole`.
+ * With `hasCommitteeHead: false` the Committee Head stage is skipped, as the database does
+ * when the proposal has no committee or the committee has no head.
+ */
 export function getApprovalChain(
-  submitterRole: string | null | undefined
+  submitterRole: string | null | undefined,
+  { hasCommitteeHead = true }: { hasCommitteeHead?: boolean } = {}
 ): { stage_order: number; approver_role: UserRole }[] {
-  const roles =
-    APPROVERS_BY_SUBMITTER[submitterRole as UserRole] ?? APPROVERS_BY_SUBMITTER.Member;
+  const roles = (
+    APPROVERS_BY_SUBMITTER[submitterRole as UserRole] ?? APPROVERS_BY_SUBMITTER.Member
+  ).filter((r) => hasCommitteeHead || r !== "Committee Head");
   return roles.map((approver_role, i) => ({ stage_order: i + 1, approver_role }));
 }
+
+/** Who may step in when a stage's role is empty or the stage is overdue (mirrors backup_role_for()). */
+export const BACKUP_ROLE: Partial<Record<UserRole, UserRole>> = {
+  "Committee Head": "President",
+  President: "Adviser",
+  Adviser: "President",
+};
 
 export function isAdminRole(role: string | null | undefined): boolean {
   return !!role && (ADMIN_ROLES as string[]).includes(role);

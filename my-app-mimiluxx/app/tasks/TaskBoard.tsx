@@ -85,10 +85,19 @@ export default function TaskBoard({
   tasks: initial,
   loadError,
   nowIso,
+  createdId = null,
+  openId: initialOpenId = null,
+  failedUploads = 0,
 }: {
   tasks: BoardTask[];
   loadError: string | null;
   nowIso: string;
+  /** A task that was just created: shown in the right tab, highlighted and scrolled into view. */
+  createdId?: string | null;
+  /** A task to open in the detail panel straight away (from ?open=<id>). */
+  openId?: string | null;
+  /** Files that failed to upload with the new task; its panel opens so they can retry there. */
+  failedUploads?: number;
 }) {
   const router = useRouter();
   const [tasks, setTasks] = useState(initial);
@@ -97,14 +106,42 @@ export default function TaskBoard({
     setPrevInitial(initial);
     setTasks(initial);
   }
-  const [tab, setTab] = useState<Tab>("pending");
+  // Arriving from "Create task" (?created=) or a link to one task (?open=): start on that
+  // task's tab with it highlighted (and opened, for ?open=). Worked out once, on first render.
+  const [arrival] = useState(() => {
+    const task = initial.find((t) => t.id === (createdId ?? initialOpenId));
+    return {
+      tab: task ? statusOf(task, new Date(nowIso).getTime()) : ("pending" as Tab),
+      highlightId: task?.id ?? null,
+      openId: task && initialOpenId === task.id ? task.id : null,
+      toast: createdId
+        ? failedUploads > 0
+          ? `Task created, but ${failedUploads} ${failedUploads === 1 ? "file" : "files"} did not upload. Add ${failedUploads === 1 ? "it" : "them"} here.`
+          : "Task created."
+        : null,
+    };
+  });
+  const [tab, setTab] = useState<Tab>(arrival.tab);
   const [query, setQuery] = useState("");
   // "all", "personal", or an organization id
   const [scope, setScope] = useState("all");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(arrival.openId);
   const [now, setNow] = useState(() => new Date(nowIso).getTime());
   const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(arrival.toast);
+  const [highlightId, setHighlightId] = useState<string | null>(arrival.highlightId);
+
+  // Tidy the URL so a refresh doesn't repeat the toast or reopen the task.
+  useEffect(() => {
+    if (createdId || initialOpenId) router.replace("/tasks", { scroll: false });
+  }, [createdId, initialOpenId, router]);
+
+  useEffect(() => {
+    if (!highlightId) return;
+    document.getElementById(`task-${highlightId}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const id = setTimeout(() => setHighlightId(null), 4000);
+    return () => clearTimeout(id);
+  }, [highlightId, tab]);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000);
@@ -270,12 +307,15 @@ export default function TaskBoard({
                 return (
                   <li
                     key={t.id}
+                    id={`task-${t.id}`}
                     data-tone={tone}
                     tabIndex={0}
                     onClick={() => setOpenId(t.id)}
                     onKeyDown={(e) => e.key === "Enter" && setOpenId(t.id)}
                     aria-label={`${t.title}, ${chipText(t, now)}`}
-                    className="group relative flex cursor-pointer overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm outline-none transition hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-4 focus-visible:ring-brand/25"
+                    className={`group relative flex cursor-pointer overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm outline-none transition hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-4 focus-visible:ring-brand/25 ${
+                      highlightId === t.id ? "ring-4 ring-brand/40" : ""
+                    }`}
                   >
                     <span className="w-2 shrink-0 bg-[var(--tone)]" />
                     <div className="flex min-w-0 flex-1 items-center justify-between gap-4 px-4 py-3">
