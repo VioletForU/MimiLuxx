@@ -1,10 +1,3 @@
--- A task can be assigned to SEVERAL people. Replaces the single tasks.assignee_id of 023
--- (works whether or not 023 was run, and keeps anything it already saved). Run AFTER 017. Safe to re-run.
---
--- tasks.user_id stays the person who CREATED the task. task_assignees lists who is responsible
--- for doing it. Only organization tasks can have assignees, and every assignee must be a
--- member of the task's organization.
-
 create table if not exists public.task_assignees (
   task_id    uuid not null references public.tasks(id) on delete cascade,
   user_id    uuid not null references auth.users(id) on delete cascade,

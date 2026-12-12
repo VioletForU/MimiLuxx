@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 
 type Draft = {
   id: string;
@@ -96,7 +95,6 @@ export default function DraftGenerator({
   committeeNames = {},
   memberNames = {},
 }: Props) {
-  const router = useRouter();
   const [transcript, setTranscript] = useState("");
   const [loading, setLoading] = useState(false);
   // A draft id while one is being reviewed, "all" during a bulk action.
@@ -157,7 +155,6 @@ export default function DraftGenerator({
         status: "todo",
         due_date: d.due_date ?? "",
         organization_id: organizationId,
-        assignee_ids: d.suggested_assignee_id ? [d.suggested_assignee_id] : [],
       }),
     });
     if (res.ok) return null;
@@ -194,7 +191,7 @@ export default function DraftGenerator({
         return;
       }
       setDrafts((prev) => prev.filter((d) => d.id !== draft.id));
-      if (action === "approved") router.refresh();
+      if (action === "approved") window.location.reload();
     } catch {
       setError("Could not reach the server.");
     } finally {
@@ -226,7 +223,7 @@ export default function DraftGenerator({
         }
         setDrafts((prev) => prev.filter((x) => x.id !== d.id));
       }
-      if (createdAny) router.refresh();
+      if (createdAny) window.location.reload();
     } catch {
       setError("Could not reach the server.");
     } finally {

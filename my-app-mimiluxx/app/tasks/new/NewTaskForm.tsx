@@ -1,14 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { getTaskPriority } from "@/lib/priority";
-import { createClient } from "@/lib/supabase/client";
-import { uploadAttachment } from "@/lib/attachments";
-import { PendingAttachments } from "@/components/attachments/TaskAttachments";
 import TaskScopeField, { type ScopeOrg } from "../TaskScopeField";
-import AssigneeField, { type AssigneeOption } from "../AssigneeField";
 
 const STATUSES = [
   { value: "todo", label: "To do", dot: "bg-[#8F9499]" },
@@ -59,33 +54,21 @@ function Spinner() {
 
 export default function NewTaskForm({
   organizations = [],
-  assignees = {},
   defaultOrganizationId = "",
-  returnTo = "/tasks",
 }: {
   organizations?: ScopeOrg[];
-  /** Members of each organization (by organization id), for "Assigned to". */
-  assignees?: Record<string, AssigneeOption[]>;
   defaultOrganizationId?: string;
-  /** The list to go back to after "Create task" (My tasks, or an organization's Tasks tab). */
-  returnTo?: string;
 }) {
-  const router = useRouter();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<string>("todo");
   const [dueDate, setDueDate] = useState("");
   // "" = just me, otherwise the id of the organization this task is for.
   const [organizationId, setOrganizationId] = useState(defaultOrganizationId);
-  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [titleError, setTitleError] = useState("");
   const [serverError, setServerError] = useState("");
   const [createdTitle, setCreatedTitle] = useState("");
   const [createdFor, setCreatedFor] = useState<string | null>(null);
-  const [files, setFiles] = useState<File[]>([]);
-  const [uploadFailed, setUploadFailed] = useState<string[]>([]);
-  const [createdId, setCreatedId] = useState("");
-  const [progress, setProgress] = useState("");
   const [loading, setLoading] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
 
@@ -95,12 +78,8 @@ export default function NewTaskForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    // Which button submitted: "list" goes back to the task list, "another" stays on this form.
-    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
-    const intent = submitter?.dataset.intent === "another" ? "another" : "list";
     setServerError("");
     setCreatedTitle("");
-    setUploadFailed([]);
 
     if (!title.trim()) {
       setTitleError("Give your task a title.");
@@ -119,7 +98,6 @@ export default function NewTaskForm({
           status,
           due_date: dueDate,
           organization_id: organizationId || null,
-          assignee_ids: organizationId ? assigneeIds : [],
         }),
       });
       const result = await res.json();
@@ -129,47 +107,17 @@ export default function NewTaskForm({
         return;
       }
 
-      // The task exists now, so its files can be uploaded. A failed file never undoes the task.
-      const created = result.task as { id: string; user_id: string };
-      const failed: string[] = [];
-      if (files.length > 0) {
-        const supabase = createClient();
-        for (let i = 0; i < files.length; i++) {
-          setProgress(`Uploading file ${i + 1} of ${files.length}…`);
-          try {
-            await uploadAttachment(supabase, { taskId: created.id, userId: created.user_id, file: files[i] });
-          } catch {
-            failed.push(files[i].name);
-          }
-        }
-      }
-
-      if (intent === "list") {
-        // Back to the list the person came from, with the new task highlighted. If a file
-        // failed, the list opens the task so they can retry right there (no edit screen).
-        const params = new URLSearchParams({ created: created.id });
-        if (failed.length > 0) params.set("failed", String(failed.length));
-        router.push(`${returnTo}?${params.toString()}`);
-        router.refresh();
-        return;
-      }
-
       setCreatedTitle(title.trim());
       setCreatedFor(orgName);
-      setCreatedId(created.id);
-      setUploadFailed(failed);
-      setFiles([]);
       setTitle("");
       setDescription("");
       setStatus("todo");
-      setAssigneeIds([]);
       setDueDate("");
       titleRef.current?.focus();
     } catch {
       setServerError("Could not reach the server. Check your connection and try again.");
     } finally {
       setLoading(false);
-      setProgress("");
     }
   }
 
@@ -187,29 +135,9 @@ export default function NewTaskForm({
                 &ldquo;{createdTitle}&rdquo; was added {createdFor ? `to ${createdFor}'s tasks` : "to your list"}.
               </p>
             </div>
-            <Link
-              href={`${returnTo}?created=${createdId}`}
-              className="text-xs font-bold text-[#E5252A] no-underline hover:underline"
-            >
-              View in task list →
+            <Link href="/dashboard" className="text-xs font-bold text-[#E5252A] no-underline hover:underline">
+              View on dashboard →
             </Link>
-          </div>
-        )}
-
-        {uploadFailed.length > 0 && (
-          <div role="alert" className="rounded-2xl border-l-8 border-[#f25c05] bg-[#FAFAFA] px-4 py-3">
-            <p className="text-sm font-extrabold text-[#111]">
-              {uploadFailed.length === 1 ? "1 file could not be uploaded" : `${uploadFailed.length} files could not be uploaded`}
-            </p>
-            <p className="break-words text-xs text-[#555]">
-              {uploadFailed.join(", ")}. The task itself was created.{" "}
-              <Link
-                href={`/tasks?open=${createdId}`}
-                className="font-bold text-[#E5252A] no-underline hover:underline"
-              >
-                Open the task to try again →
-              </Link>
-            </p>
           </div>
         )}
 
@@ -264,21 +192,9 @@ export default function NewTaskForm({
         <TaskScopeField
           organizations={organizations}
           value={organizationId}
-          onChange={(id) => {
-            setOrganizationId(id);
-            setAssigneeIds([]);
-          }}
+          onChange={setOrganizationId}
           disabled={loading}
         />
-
-        {organizationId && (
-          <AssigneeField
-            options={assignees[organizationId] ?? []}
-            value={assigneeIds}
-            onChange={setAssigneeIds}
-            disabled={loading}
-          />
-        )}
 
         <fieldset>
           <legend className="label">Status</legend>
@@ -340,16 +256,11 @@ export default function NewTaskForm({
           </div>
         </div>
 
-        <div>
-          <p className="label">
-            Attachments <span className="font-medium normal-case tracking-normal text-[#7E8288]">(optional)</span>
-          </p>
-          <PendingAttachments files={files} onChange={setFiles} disabled={loading} />
-        </div>
-
-        {/* "Create task" comes first in the markup so pressing Enter uses it; `order` sets how it looks. */}
-        <div className="flex flex-col gap-3 border-t border-ink/10 pt-6 sm:flex-row sm:items-center sm:justify-end">
-          <button type="submit" data-intent="list" className="btn btn-primary sm:order-4" disabled={loading}>
+        <div className="flex flex-col-reverse gap-3 border-t border-ink/10 pt-6 sm:flex-row sm:justify-end">
+          <Link href="/dashboard" className="btn btn-outline no-underline">
+            Cancel
+          </Link>
+          <button type="submit" className="btn btn-primary" disabled={loading}>
             {loading ? (
               <>
                 <Spinner /> Saving…
@@ -358,17 +269,6 @@ export default function NewTaskForm({
               "Create task"
             )}
           </button>
-          <button type="submit" data-intent="another" className="btn btn-outline sm:order-3" disabled={loading}>
-            Create &amp; add another
-          </button>
-          <Link href={returnTo} className="btn btn-outline no-underline sm:order-2">
-            Cancel
-          </Link>
-          {progress && (
-            <p role="status" className="text-xs font-semibold text-[#555] sm:order-1 sm:mr-auto">
-              {progress}
-            </p>
-          )}
         </div>
       </form>
 
