@@ -6,6 +6,8 @@ import type { Proposal, ApprovalStage } from "@/lib/types/proposal";
 import ProposalsPanel, { type ProposalRow } from "./ProposalsPanel";
 import AppSidebar from "@/components/app_navigation/AppSidebar";
 import { AvatarStack, type Person } from "@/components/Avatar";
+import OnboardingTour from "@/components/onboarding/OnboardingTour";
+import { needsOnboarding } from "@/lib/onboarding";
 import { sortAnnouncements, statusOf, type Announcement } from "@/lib/announcements";
 
 type Props = { searchParams: Promise<{ tab?: string; tour?: string }> };
@@ -65,7 +67,7 @@ async function TasksContent({ userId }: { userId: string }) {
   // Quick Access: the organizations this person belongs to (an Admin sees all of them).
   // If 008_org_members.sql hasn't been run yet, the membership query errors and this stays empty.
   type QuickOrg = { id: string; name: string; slug: string; role: string };
-  const { data: me } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
+  const { data: me } = await supabase.from("profiles").select("role, avatar_url").eq("id", userId).maybeSingle();
   const isAdmin = me?.role === "Admin";
 
   let quickOrgs: QuickOrg[] = [];
@@ -102,6 +104,33 @@ async function TasksContent({ userId }: { userId: string }) {
       );
     })
   );
+
+  // "Getting started" checklist: shown until the person has an organization and a task.
+  const hasOrg = quickOrgs.length > 0;
+  const hasTask = !!error || rankedTasks.length > 0; // a failed load doesn't mean "no tasks"
+  const steps = [
+    {
+      title: "Join an organization",
+      body: "Ask your president or adviser for an invite link.",
+      done: hasOrg,
+      href: "/orgs",
+      cta: "View organizations",
+    },
+    {
+      title: "Create your first task",
+      body: "Add a due date and your dashboard ranks it by deadline.",
+      done: hasTask,
+      href: "/tasks/new",
+      cta: "New task",
+    },
+    {
+      title: "Add a profile photo",
+      body: "It helps your teammates recognize you.",
+      done: !!me?.avatar_url,
+      href: "/settings",
+      cta: "Open settings",
+    },
+  ];
 
   return (
     <div className="flex flex-col gap-9">

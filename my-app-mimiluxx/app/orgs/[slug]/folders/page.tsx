@@ -3,7 +3,8 @@ import PageFrame from "@/components/app_navigation/PageFrame";
 import FolderCard from "@/components/folders/FolderCard";
 import FolderSearch from "@/components/folders/FolderSearch";
 import { displayName, loadOrgContext } from "@/lib/orgFolders";
-import { canOpenCommittee, isOrgManager } from "@/lib/orgAccess";
+import { canOpenCommittee, canViewMatrix, isOrgManager } from "@/lib/orgAccess";
+import { canSubmitTranscript } from "@/lib/transcriptAccess";
 
 type Params = { params: Promise<{ slug: string }> };
 
