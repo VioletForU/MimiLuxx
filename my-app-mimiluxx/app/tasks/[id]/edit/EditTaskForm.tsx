@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getTaskPriority } from "@/lib/priority";
 import TaskScopeField, { type ScopeOrg } from "../../TaskScopeField";
+import AssigneeField, { type AssigneeOption } from "../../AssigneeField";
 
 const BASE_STATUSES = [
   { value: "todo", label: "To do", dot: "bg-[#8F9499]" },
@@ -56,7 +57,14 @@ function Spinner() {
   );
 }
 
-export default function EditTaskForm({ organizations = [] }: { organizations?: ScopeOrg[] }) {
+export default function EditTaskForm({
+  organizations = [],
+  assignees = {},
+}: {
+  organizations?: ScopeOrg[];
+  /** Members of each organization (by organization id), for "Assigned to". */
+  assignees?: Record<string, AssigneeOption[]>;
+}) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
 
@@ -67,6 +75,7 @@ export default function EditTaskForm({ organizations = [] }: { organizations?: S
   // "" = just me, otherwise the id of the organization this task is for.
   const [organizationId, setOrganizationId] = useState("");
   // Only the person who created a task can change who it's for.
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [isOwner, setIsOwner] = useState(true);
   const [sharedWith, setSharedWith] = useState<string | null>(null);
   const [titleError, setTitleError] = useState("");
@@ -91,6 +100,7 @@ export default function EditTaskForm({ organizations = [] }: { organizations?: S
         }
         const t = result.task;
         setOrganizationId(t.organization_id ?? "");
+        setAssigneeIds(Array.isArray(result.assignee_ids) ? result.assignee_ids : []);
         setIsOwner(result.is_owner !== false);
         setSharedWith(t.organization_id ? (result.organization_name ?? "this organization") : null);
         setTitle(t.title);
@@ -105,6 +115,8 @@ export default function EditTaskForm({ organizations = [] }: { organizations?: S
     }
     load();
   }, [id]);
+
+  const assigneeOptions = organizationId ? (assignees[organizationId] ?? []) : [];
 
   const statuses = status === "blocked" ? [...BASE_STATUSES, BLOCKED] : BASE_STATUSES;
   const statusInfo = statuses.find((s) => s.value === status) ?? statuses[0];
@@ -132,6 +144,8 @@ export default function EditTaskForm({ organizations = [] }: { organizations?: S
           due_date: dueDate,
           // Only the owner may re-file a task, so only send it for them.
           ...(isOwner ? { organization_id: organizationId || null } : {}),
+          // Only sent when the list of people is known, so an Admin who isn't a member never wipes it.
+          ...(assigneeOptions.length > 0 ? { assignee_ids: assigneeIds } : {}),
         }),
       });
       const result = await res.json();
@@ -234,10 +248,15 @@ export default function EditTaskForm({ organizations = [] }: { organizations?: S
         <TaskScopeField
           organizations={organizations}
           value={organizationId}
-          onChange={setOrganizationId}
+          onChange={(orgId) => {
+            setOrganizationId(orgId);
+            setAssigneeIds([]);
+          }}
           disabled={saving}
           lockedLabel={isOwner ? null : sharedWith}
         />
+
+        <AssigneeField options={assigneeOptions} value={assigneeIds} onChange={setAssigneeIds} disabled={saving} />
 
         <fieldset>
           <legend className="label">Status</legend>

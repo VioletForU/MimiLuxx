@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { isAdminRole } from "@/lib/types/roles";
 import type { ActionResult } from "@/lib/types/admin";
 import type { ApprovalLimit } from "@/lib/approvalLimits";
+import { sendOverdueReminders } from "@/lib/proposalReminders";
+import { siteUrl } from "@/lib/siteUrl";
 
 export async function saveLimits(limits: ApprovalLimit[]): Promise<ActionResult> {
   const supabase = await createClient();
@@ -37,13 +39,23 @@ export async function saveLimits(limits: ApprovalLimit[]): Promise<ActionResult>
   return { ok: true };
 }
 
-export async function runCheckNow(): Promise<ActionResult> {
+/** Sends reminders now for every stage past its limit (the daily cron does the same). */
+export async function runCheckNow(): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: "Not logged in." };
 
+  const result = await sendOverdueReminders(supabase, await siteUrl());
   revalidatePath("/approvals/overdue");
-  return { ok: true };
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    text:
+      result.reminded === 0
+        ? "Checked just now. No new reminders were due."
+        : `Sent ${result.reminded} reminder${result.reminded === 1 ? "" : "s"}` +
+          (result.emailed ? ` (${result.emailed} by email).` : " in the app."),
+  };
 }

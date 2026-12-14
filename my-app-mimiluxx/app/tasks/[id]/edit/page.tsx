@@ -2,7 +2,7 @@ import PageFrame from "@/components/app_navigation/PageFrame";
 import EditTaskForm from "./EditTaskForm";
 import { requireUser } from "@/lib/supabase/requireUser";
 import { createClient } from "@/lib/supabase/server";
-import { listMyOrganizations } from "@/lib/taskAccess";
+import { listAssignees, listMyOrganizations } from "@/lib/taskAccess";
 
 export const metadata = { title: "Edit Task · MimiLuxx" };
 
@@ -11,6 +11,7 @@ export default async function EditTaskPage({ params }: { params: Promise<{ id: s
   const user = await requireUser(`/tasks/${id}/edit`);
   const supabase = await createClient();
   const organizations = await listMyOrganizations(supabase, user.id);
+  const assignees = await listAssignees(supabase, organizations.map((o) => o.id));
 
   return (
     <PageFrame
@@ -21,7 +22,7 @@ export default async function EditTaskPage({ params }: { params: Promise<{ id: s
       backHref="/tasks"
       backLabel="Back to tasks"
     >
-      <EditTaskForm organizations={organizations} />
+      <EditTaskForm organizations={organizations} assignees={assignees} />
     </PageFrame>
   );
 }

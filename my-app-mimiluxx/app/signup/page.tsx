@@ -96,6 +96,16 @@ export default function SignupPage() {
     const username = values.username.trim();
     const email = values.email.trim();
 
+    // Institutional email only (the list is in public.allowed_email_domains; the database
+    // enforces it too, this just gives a clear message first). Skipped if 022 isn't run yet.
+    const { data: domainOk, error: domainError } = await supabase.rpc("email_domain_allowed", { p_email: email });
+    if (!domainError && domainOk === false) {
+      setFieldErrors({ email: "Use your institutional (school) email address." });
+      setLoading(false);
+      focusField("email");
+      return;
+    }
+
     // Usernames are unique, so say so up front instead of failing after submit.
     const { data: existing, error: lookupError } = await supabase
       .from("profiles")

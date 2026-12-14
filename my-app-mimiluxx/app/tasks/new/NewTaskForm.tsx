@@ -1,9 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { getTaskPriority } from "@/lib/priority";
+import { createClient } from "@/lib/supabase/client";
+import { uploadAttachment } from "@/lib/attachments";
+import { PendingAttachments } from "@/components/attachments/TaskAttachments";
 import TaskScopeField, { type ScopeOrg } from "../TaskScopeField";
+import AssigneeField, { type AssigneeOption } from "../AssigneeField";
 
 const STATUSES = [
   { value: "todo", label: "To do", dot: "bg-[#8F9499]" },
@@ -54,11 +59,21 @@ function Spinner() {
 
 export default function NewTaskForm({
   organizations = [],
+  assignees = {},
   defaultOrganizationId = "",
+  returnTo = "/tasks",
 }: {
   organizations?: ScopeOrg[];
+  /** Members of each organization (by organization id), for "Assigned to". */
+  assignees?: Record<string, AssigneeOption[]>;
   defaultOrganizationId?: string;
+  /** The task list to go back to after creating, or on Cancel. */
+  returnTo?: string;
 }) {
+  const router = useRouter();
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
+  const [failedUploads, setFailedUploads] = useState<{ taskId: string; count: number } | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<string>("todo");
@@ -76,8 +91,36 @@ export default function NewTaskForm({
   const statusInfo = STATUSES.find((s) => s.value === status) ?? STATUSES[0];
   const orgName = organizations.find((o) => o.id === organizationId)?.name ?? null;
 
+  const assigneeOptions = organizationId ? (assignees[organizationId] ?? []) : [];
+
+  /** Uploads the picked files to the new task. Returns how many failed. */
+  async function uploadFiles(taskId: string) {
+    if (files.length === 0) return 0;
+    const supabase = createClient();
+    let failed = 0;
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return files.length;
+      for (const file of files) {
+        try {
+          await uploadAttachment(supabase, { taskId, userId: user.id, file });
+        } catch {
+          failed++;
+        }
+      }
+    } catch {
+      return files.length;
+    }
+    return failed;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // "Create & add another" is the submit button with value="another".
+    const addAnother = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "another";
+    setFailedUploads(null);
     setServerError("");
     setCreatedTitle("");
 
@@ -98,6 +141,7 @@ export default function NewTaskForm({
           status,
           due_date: dueDate,
           organization_id: organizationId || null,
+          assignee_ids: assigneeOptions.length > 0 ? assigneeIds : [],
         }),
       });
       const result = await res.json();
@@ -107,8 +151,23 @@ export default function NewTaskForm({
         return;
       }
 
+      const taskId: string = result.task.id;
+      // The task exists now, so a failed upload must not look like a failed create.
+      const failed = await uploadFiles(taskId);
+
+      if (!addAnother) {
+        // If the organization was changed, the list we came from won't have this task.
+        const list = organizationId === defaultOrganizationId ? returnTo : "/tasks";
+        router.push(`${list}?created=${taskId}${failed ? `&failed=${failed}` : ""}`);
+        router.refresh();
+        return;
+      }
+
+      if (failed) setFailedUploads({ taskId, count: failed });
       setCreatedTitle(title.trim());
       setCreatedFor(orgName);
+      setFiles([]);
+      setAssigneeIds([]);
       setTitle("");
       setDescription("");
       setStatus("todo");
@@ -135,9 +194,15 @@ export default function NewTaskForm({
                 &ldquo;{createdTitle}&rdquo; was added {createdFor ? `to ${createdFor}'s tasks` : "to your list"}.
               </p>
             </div>
-            <Link href="/dashboard" className="text-xs font-bold text-[#E5252A] no-underline hover:underline">
-              View on dashboard →
-            </Link>
+            {failedUploads ? (
+              <Link href={`/tasks?open=${failedUploads.taskId}`} className="text-xs font-bold text-[#E5252A] no-underline hover:underline">
+                {failedUploads.count} {failedUploads.count === 1 ? "file" : "files"} did not upload. Retry →
+              </Link>
+            ) : (
+              <Link href="/dashboard" className="text-xs font-bold text-[#E5252A] no-underline hover:underline">
+                View on dashboard →
+              </Link>
+            )}
           </div>
         )}
 
@@ -192,9 +257,14 @@ export default function NewTaskForm({
         <TaskScopeField
           organizations={organizations}
           value={organizationId}
-          onChange={setOrganizationId}
+          onChange={(orgId) => {
+            setOrganizationId(orgId);
+            setAssigneeIds([]);
+          }}
           disabled={loading}
         />
+
+        <AssigneeField options={assigneeOptions} value={assigneeIds} onChange={setAssigneeIds} disabled={loading} />
 
         <fieldset>
           <legend className="label">Status</legend>
@@ -256,11 +326,19 @@ export default function NewTaskForm({
           </div>
         </div>
 
+        <div>
+          <p className="label">
+            Attachments <span className="font-medium normal-case tracking-normal text-[#7E8288]">(optional)</span>
+          </p>
+          <PendingAttachments files={files} onChange={setFiles} disabled={loading} />
+        </div>
+
         <div className="flex flex-col-reverse gap-3 border-t border-ink/10 pt-6 sm:flex-row sm:justify-end">
-          <Link href="/dashboard" className="btn btn-outline no-underline">
+          <Link href={returnTo} className="btn btn-outline no-underline">
             Cancel
           </Link>
-          <button type="submit" className="btn btn-primary" disabled={loading}>
+          {/* Create task comes first in the markup so Enter triggers it; order-1 shows it last. */}
+          <button type="submit" className="btn btn-primary order-1" disabled={loading}>
             {loading ? (
               <>
                 <Spinner /> Saving…
@@ -268,6 +346,9 @@ export default function NewTaskForm({
             ) : (
               "Create task"
             )}
+          </button>
+          <button type="submit" value="another" className="btn btn-outline" disabled={loading}>
+            Create &amp; add another
           </button>
         </div>
       </form>

@@ -43,8 +43,7 @@ export default function OrgTabs({
     { href: `${base}/committees`, label: "Committees", match: (p) => p.startsWith(`${base}/committees`) },
     { href: `${base}/folders`, label: "Folders", match: (p) => p.startsWith(`${base}/folders`) },
   ];
-  if (canViewMatrix) tabs.push({ href: `${base}/matrix`, label: "Progress", match: (p) => p.startsWith(`${base}/matrix`) });
-  if (canSubmitTranscript) tabs.push({ href: `${base}/transcripts`, label: "Transcripts", match: (p) => p.startsWith(`${base}/transcripts`) });
+  if (canManage) tabs.push({ href: `${base}/transcript`, label: "Transcript", match: (p) => p.startsWith(`${base}/transcript`) });
   if (canManage) tabs.push({ href: `${base}/settings`, label: "Settings", match: (p) => p.startsWith(`${base}/settings`) });
 
   const current = tabs.find((t) => t.match(pathname))?.href;

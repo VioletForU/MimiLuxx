@@ -108,6 +108,8 @@ export type OrgMember = {
   username: string | null;
   email: string | null;
   created_at: string;
+  /** Profile picture link (profiles.avatar_url). Missing before migration 026 is run. */
+  avatar_url?: string | null;
 };
 
 export type OrgInvite = {

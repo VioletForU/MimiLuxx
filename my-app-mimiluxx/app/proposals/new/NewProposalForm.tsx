@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getApprovalChain, ROLE_LABELS } from "@/lib/types/roles";
+import type { ProposalOrgOption } from "@/lib/proposals";
 
 function Spinner() {
   return (
@@ -20,9 +21,20 @@ function stageNote(index: number, total: number) {
   return "Reviews next";
 }
 
-export default function NewProposalForm({ submitterRole }: { submitterRole: string | null }) {
-  const APPROVAL_CHAIN = getApprovalChain(submitterRole);
+export default function NewProposalForm({
+  organizations,
+  defaultOrganizationId,
+}: {
+  organizations: ProposalOrgOption[];
+  defaultOrganizationId: string;
+}) {
   const router = useRouter();
+  const [organizationId, setOrganizationId] = useState(defaultOrganizationId);
+  const org = organizations.find((o) => o.id === organizationId) ?? null;
+  const [committeeId, setCommitteeId] = useState(org?.committees.length === 1 ? org.committees[0].id : "");
+  const committee = org?.committees.find((c) => c.id === committeeId) ?? null;
+  // Preview of the route; the database builds the real one when the proposal is submitted.
+  const APPROVAL_CHAIN = getApprovalChain(org?.role, { hasCommitteeHead: !!committee?.hasHead });
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [titleError, setTitleError] = useState("");
@@ -40,26 +52,50 @@ export default function NewProposalForm({ submitterRole }: { submitterRole: stri
       return;
     }
 
+    if (!org) {
+      setError("Choose the organization this proposal is for.");
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch("/api/proposals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, description }),
+        body: JSON.stringify({
+          title,
+          description,
+          organization_id: org.id,
+          committee_id: committeeId || null,
+        }),
       });
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
         setError(data.error || "Could not submit proposal. Please try again.");
         setLoading(false);
         return;
       }
 
-      router.push("/dashboard?tab=proposals");
+      // Straight to the new proposal, so the person sees who it is waiting on.
+      router.push(data.proposal?.id ? `/proposals/${data.proposal.id}` : "/dashboard?tab=proposals");
     } catch {
       setError("Could not reach the server. Check your connection and try again.");
       setLoading(false);
     }
+  }
+
+  if (organizations.length === 0) {
+    return (
+      <div className="panel">
+        <p className="text-sm font-extrabold text-[#111]">Join an organization first</p>
+        <p className="mt-1 text-sm text-[#555]">
+          Proposals are approved by an organization&apos;s officers, so you need to be a member of one to submit.
+          Ask an officer for an invite link.
+        </p>
+        <Link href="/orgs" className="btn btn-outline mt-4 no-underline">Browse organizations</Link>
+      </div>
+    );
   }
 
   return (
@@ -71,6 +107,54 @@ export default function NewProposalForm({ submitterRole }: { submitterRole: stri
             <p className="text-xs text-[#555]">{error}</p>
           </div>
         )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="proposal-org" className="label">
+              Organization <span className="text-[#E5252A]">*</span>
+            </label>
+            <select
+              id="proposal-org"
+              className="field"
+              value={organizationId}
+              onChange={(e) => {
+                const next = organizations.find((o) => o.id === e.target.value);
+                setOrganizationId(e.target.value);
+                setCommitteeId(next?.committees.length === 1 ? next.committees[0].id : "");
+              }}
+              disabled={loading}
+            >
+              {organizations.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name} · you are {ROLE_LABELS[o.role] ?? o.role}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="proposal-committee" className="label">
+              Committee{" "}
+              <span className="font-medium normal-case tracking-normal text-[#7E8288]">
+                {org?.role === "Member" ? "(its head reviews first)" : "(optional)"}
+              </span>
+            </label>
+            <select
+              id="proposal-committee"
+              className="field"
+              value={committeeId}
+              onChange={(e) => setCommitteeId(e.target.value)}
+              disabled={loading || !org?.committees.length}
+            >
+              <option value="">{org?.committees.length ? "No committee" : "You're not in a committee"}</option>
+              {org?.committees.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                  {c.hasHead ? "" : " (no head yet)"}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
         <div>
           <label htmlFor="proposal-title" className="label">
@@ -174,7 +258,8 @@ export default function NewProposalForm({ submitterRole }: { submitterRole: stri
         <div className="rounded-2xl bg-[#F5F5F7] px-4 py-3.5">
           <p className="text-sm font-extrabold text-[#111]">What happens next</p>
           <p className="mt-1 text-xs leading-relaxed text-[#555]">
-            Once submitted, the first approver can review it. You can follow each stage from the proposal page.
+            Once submitted, the first approver is notified. If a stage waits past its time limit, the backup
+            approver can step in, and if it&apos;s rejected you can edit it and resubmit.
           </p>
         </div>
       </aside>

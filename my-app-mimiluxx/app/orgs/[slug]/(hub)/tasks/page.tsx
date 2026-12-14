@@ -3,25 +3,26 @@ import { getOrgHub } from "@/lib/orgHub";
 import { getTaskPriority } from "@/lib/priority";
 import { displayName } from "@/lib/orgFolders";
 import { formatDate } from "@/app/admin/ui";
-import { btnAccent, btnOutline, btnSmall, rowCard, widget, widgetTitle } from "@/components/org/ui";
+import { btnAccent, btnOutline, btnSmall, widget, widgetTitle } from "@/components/org/ui";
+import type { Person } from "@/components/Avatar";
+import OrgTaskList, { type OrgTaskRow } from "./OrgTaskList";
 
 type Props = {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ show?: string }>;
+  searchParams: Promise<{ show?: string; created?: string; failed?: string }>;
 };
 
 export const metadata = { title: "Tasks · MimiLuxx" };
 
-const BADGE: Record<string, string> = {
-  Completed: "bg-green-100 text-green-700",
-  Overdue: "bg-red-100 text-red-700",
-  "Due Today": "bg-orange-100 text-orange-700",
-  "Due Soon": "bg-yellow-100 text-yellow-800",
-  Upcoming: "bg-blue-100 text-blue-700",
-  "No Deadline": "bg-gray-100 text-gray-600",
+type OrgTask = {
+  id: string;
+  title: string;
+  description: string | null;
+  status: string;
+  due_date: string | null;
+  created_at: string;
+  user_id: string;
 };
-
-type OrgTask = { id: string; title: string; status: string; due_date: string | null; user_id: string };
 
 /**
  * The organization's tasks: tasks that were created FOR this organization, so every member can
@@ -29,18 +30,30 @@ type OrgTask = { id: string; title: string; status: string; due_date: string | n
  * created a task, and the organization's managers, can edit it.
  */
 export default async function OrgTasksPage({ params, searchParams }: Props) {
-  const [{ slug }, { show }] = await Promise.all([params, searchParams]);
+  const [{ slug }, { show, created, failed }] = await Promise.all([params, searchParams]);
+  const failedUploads = Number(failed) || 0;
   const { supabase, org, access, canManage, members } = await getOrgHub(slug);
   const mineOnly = show === "mine";
 
   let query = supabase
     .from("tasks")
-    .select("id, title, status, due_date, user_id")
+    .select("id, title, description, status, due_date, created_at, user_id")
     .eq("organization_id", org.id);
   if (mineOnly) query = query.eq("user_id", access.userId);
   const { data, error } = await query;
 
-  const owners = new Map(members.map((m) => [m.user_id, displayName(m)]));
+  // Who each task is assigned to. Empty (not an error) until migration 024 has been run.
+  const assigneesByTask = new Map<string, string[]>();
+  const taskIds = ((data ?? []) as { id: string }[]).map((t) => t.id);
+  if (taskIds.length > 0) {
+    const { data: links } = await supabase.from("task_assignees").select("task_id, user_id").in("task_id", taskIds);
+    for (const l of (links ?? []) as { task_id: string; user_id: string }[]) {
+      assigneesByTask.set(l.task_id, [...(assigneesByTask.get(l.task_id) ?? []), l.user_id]);
+    }
+  }
+
+  const people = new Map<string, Person>(members.map((m) => [m.user_id, { name: displayName(m), avatarUrl: m.avatar_url ?? null }]));
+  const FORMER: Person = { name: "A former member" };
   const tasks = ((data ?? []) as OrgTask[])
     .map((t) => ({ ...t, priority: getTaskPriority(t.due_date, t.status) }))
     .sort((a, b) => b.priority.score - a.priority.score);
@@ -52,26 +65,25 @@ export default async function OrgTasksPage({ params, searchParams }: Props) {
       active ? "bg-[#111111] text-white" : "bg-white text-neutral-600 hover:text-[#111111]"
     }`;
 
-  const row = (t: (typeof tasks)[number]) => {
-    const canEdit = t.user_id === access.userId || canManage;
-    return (
-      <li key={t.id} className={`${rowCard} flex flex-wrap items-center justify-between gap-3`}>
-        <div className="min-w-0">
-          {canEdit ? (
-            <Link href={`/tasks/${t.id}/edit`} className="block truncate font-bold text-[#111111] hover:underline">
-              {t.title}
-            </Link>
-          ) : (
-            <p className="truncate font-bold text-[#111111]">{t.title}</p>
-          )}
-          <p className="text-xs text-[#6b6b6b]">
-            {owners.get(t.user_id) ?? "A former member"}
-            {t.due_date ? ` · Due ${formatDate(t.due_date)}` : " · No deadline"}
-          </p>
-        </div>
-        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${BADGE[t.priority.label]}`}>{t.priority.label}</span>
-      </li>
-    );
+  const toRow = (t: (typeof tasks)[number]): OrgTaskRow => {
+    const mine = t.user_id === access.userId;
+    return {
+      id: t.id,
+      title: t.title,
+      description: t.description,
+      status: t.status,
+      due_date: t.due_date,
+      dueText: t.due_date ? formatDate(t.due_date) : null,
+      createdText: formatDate(t.created_at),
+      owner: people.get(t.user_id) ?? FORMER,
+      assignees: (assigneesByTask.get(t.id) ?? []).map((id) => people.get(id) ?? FORMER).sort((a, b) => a.name.localeCompare(b.name)),
+      priorityLabel: t.priority.label,
+      mine,
+      canEdit: mine || canManage,
+      // Your own tasks open in the task panel on My tasks (status, files, comments in one place);
+      // managers open other people's tasks in the edit form.
+      href: mine ? `/tasks?open=${t.id}` : `/tasks/${t.id}/edit`,
+    };
   };
 
   return (
@@ -99,6 +111,24 @@ export default async function OrgTasksPage({ params, searchParams }: Props) {
         </Link>
       </div>
 
+      {created && (
+        <div role="status" className="mt-5 rounded-2xl border-l-8 border-[#2f9e44] bg-white px-4 py-3">
+          <p className="text-sm font-extrabold text-[#111]">Task created</p>
+          <p className="text-xs text-[#555]">
+            {failedUploads > 0 ? (
+              <>
+                {failedUploads === 1 ? "1 file" : `${failedUploads} files`} did not upload.{" "}
+                <Link href={`/tasks?open=${created}`} className="font-bold text-[#E5252A] no-underline hover:underline">
+                  Open the task to add {failedUploads === 1 ? "it" : "them"} →
+                </Link>
+              </>
+            ) : (
+              "It's highlighted below."
+            )}
+          </p>
+        </div>
+      )}
+
       {error && (
         <p role="alert" className="mt-4 text-sm text-red-700">
           {/organization_id|schema cache/.test(error.message)
@@ -116,13 +146,17 @@ export default async function OrgTasksPage({ params, searchParams }: Props) {
             : "Everything is done. Nice work."}
         </p>
       ) : (
-        <ul className="mt-5 space-y-2">{open.slice(0, 30).map(row)}</ul>
+        <div className="mt-5">
+          <OrgTaskList tasks={open.slice(0, 30).map(toRow)} createdId={created} />
+        </div>
       )}
 
       {done.length > 0 && (
         <details className="mt-5">
           <summary className="cursor-pointer text-sm font-bold text-[#404040]">Completed ({done.length})</summary>
-          <ul className="mt-3 space-y-2">{done.slice(0, 15).map(row)}</ul>
+          <div className="mt-3">
+            <OrgTaskList tasks={done.slice(0, 15).map(toRow)} createdId={created} />
+          </div>
         </details>
       )}
     </section>

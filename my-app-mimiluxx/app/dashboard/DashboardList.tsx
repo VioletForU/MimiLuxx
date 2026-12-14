@@ -96,8 +96,8 @@ export default function DashboardList({ initialTasks }: { initialTasks: RankedTa
             {updatingId === task.id && (
               <span className="text-xs text-gray-400">Saving...</span>
             )}
-            <Link href={`/tasks/${task.id}/edit`} className="text-sm underline">
-              Edit
+            <Link href={`/tasks?open=${task.id}`} className="text-sm underline">
+              Open
             </Link>
           </div>
         </li>
