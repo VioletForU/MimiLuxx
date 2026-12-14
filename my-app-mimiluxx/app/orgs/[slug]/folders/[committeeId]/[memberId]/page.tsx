@@ -3,7 +3,7 @@ import PageFrame from "@/components/app_navigation/PageFrame";
 import { displayName, loadOrgContext } from "@/lib/orgFolders";
 import { canOpenCommittee, canOpenMemberFolder, isCommitteeLead } from "@/lib/orgAccess";
 import type { MemberFile, MemberFolder } from "@/lib/memberFiles";
-import MemberFiles from "./MemberFiles";
+import MemberFiles, { type FileReview } from "./MemberFiles";
 
 type Params = {
   params: Promise<{ slug: string; committeeId: string; memberId: string }>;
@@ -51,6 +51,23 @@ export default async function MemberFolderPage({ params, searchParams }: Params)
   filesQuery = current ? filesQuery.eq("folder_id", current.id) : filesQuery.is("folder_id", null);
   const { data, error } = await filesQuery;
 
+  // Review decisions on this person's files (migration 016): the member sees their own status and feedback here.
+  const reviewsRes = await supabase
+    .from("member_file_reviews")
+    .select("file_id, status, feedback, reviewed_by, reviewed_at")
+    .eq("organization_id", org.id)
+    .eq("owner_id", owner.user_id);
+  const reviews: Record<string, FileReview> = {};
+  for (const r of reviewsRes.data ?? []) {
+    reviews[r.file_id as string] = {
+      status: r.status as FileReview["status"],
+      feedback: (r.feedback as string | null) ?? null,
+      reviewedBy: (r.reviewed_by as string | null) ?? null,
+      reviewedAt: r.reviewed_at as string,
+    };
+  }
+  const needsRevision = Object.values(reviews).filter((r) => r.status === "revision_requested").length;
+
   const names: Record<string, string> = {};
   for (const m of members) names[m.user_id] = displayName(m);
 
@@ -81,6 +98,8 @@ export default async function MemberFolderPage({ params, searchParams }: Params)
         currentFolderId={current?.id ?? null}
         files={(data ?? []) as MemberFile[]}
         names={names}
+        reviews={reviews}
+        needsRevision={needsRevision}
         loadError={error?.message ?? foldersRes.error?.message ?? null}
       />
     </PageFrame>

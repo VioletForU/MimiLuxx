@@ -20,6 +20,20 @@ import {
 } from "@/lib/memberFiles";
 import { card, darkButton, emptyText, errorText, heading, hint, inputClass, label, linkDanger, panel, rowItem } from "@/app/admin/ui";
 
+/** A reviewer's decision on one file (member_file_reviews). No decision yet means "pending". */
+export type FileReview = {
+  status: "pending" | "approved" | "revision_requested";
+  feedback: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string;
+};
+
+const REVIEW_CHIP: Record<FileReview["status"], { label: string; cls: string }> = {
+  pending: { label: "Pending review", cls: "bg-yellow-100 text-yellow-800" },
+  approved: { label: "Approved", cls: "bg-green-100 text-green-700" },
+  revision_requested: { label: "Needs revision", cls: "bg-orange-100 text-orange-700" },
+};
+
 type Notice = { type: "success" | "error"; text: string } | null;
 
 function FolderIcon() {
@@ -40,6 +54,8 @@ export default function MemberFiles({
   currentFolderId,
   files,
   names,
+  reviews = {},
+  needsRevision = 0,
   loadError,
 }: {
   organizationId: string;
@@ -55,6 +71,10 @@ export default function MemberFiles({
   files: MemberFile[];
   /** user id → display name, for "added by". */
   names: Record<string, string>;
+  /** file id → the reviewer's decision. */
+  reviews?: Record<string, FileReview>;
+  /** How many files in this whole folder were sent back for revision. */
+  needsRevision?: number;
   loadError: string | null;
 }) {
   const router = useRouter();
@@ -277,6 +297,14 @@ export default function MemberFiles({
           </div>
         </div>
 
+        {needsRevision > 0 && (
+          <p role="status" className="mt-6 rounded-2xl border-l-8 border-orange-500 bg-orange-50 px-4 py-3 text-sm font-semibold text-orange-900">
+            {ownerId === currentUserId
+              ? `${needsRevision} of your file${needsRevision === 1 ? " needs" : "s need"} revision. Read the feedback below, then upload the updated file.`
+              : `${needsRevision} file${needsRevision === 1 ? " was" : "s were"} sent back for revision in this folder.`}
+          </p>
+        )}
+
         {files.length === 0 && !loadError ? (
           <p className={`${emptyText} mt-6`}>No files in this folder yet.</p>
         ) : (
@@ -284,6 +312,9 @@ export default function MemberFiles({
             {files.map((f) => {
               const byOwner = f.uploaded_by === f.owner_id;
               const by = f.uploaded_by ? (names[f.uploaded_by] ?? "a committee lead") : "unknown";
+              // No decision yet = pending, but only the member's own uploads are submissions.
+              const review: FileReview | null = reviews[f.id] ?? (byOwner ? { status: "pending", feedback: null, reviewedBy: null, reviewedAt: f.created_at } : null);
+              const chip = review ? REVIEW_CHIP[review.status] : null;
               return (
                 <li key={f.id} className={`${rowItem} flex-wrap text-sm`}>
                   <span className="min-w-0">
@@ -299,6 +330,17 @@ export default function MemberFiles({
                       {formatBytes(f.size_bytes)} · {new Date(f.created_at).toLocaleDateString()}
                       {byOwner ? "" : ` · added by ${by}`}
                     </span>
+                    {chip && (
+                      <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${chip.cls}`}>{chip.label}</span>
+                    )}
+                    {review?.feedback && (
+                      <span className="mt-2 block rounded-xl bg-neutral-50 px-3 py-2 text-xs text-neutral-700">
+                        <span className="block font-bold text-neutral-900">
+                          Feedback{review.reviewedBy ? ` from ${names[review.reviewedBy] ?? "a reviewer"}` : ""}
+                        </span>
+                        <span className="whitespace-pre-wrap">{review.feedback}</span>
+                      </span>
+                    )}
                   </span>
                   <span className="flex items-center gap-4">
                     <button

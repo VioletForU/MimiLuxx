@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AvatarStack, type Person } from "@/components/Avatar";
 
 /** The folder tile used on the dashboard, reused for committees and members. */
 export default function FolderCard({
@@ -7,6 +8,7 @@ export default function FolderCard({
   href,
   lockedReason,
   highlight,
+  people,
 }: {
   name: string;
   caption?: string;
@@ -14,6 +16,8 @@ export default function FolderCard({
   href?: string;
   lockedReason?: string;
   highlight?: boolean;
+  /** Whose folder / who is in it: their profile pictures are shown on the card. */
+  people?: Person[];
 }) {
   const locked = !href;
 
@@ -32,11 +36,7 @@ export default function FolderCard({
             <path d="M8 11V8a4 4 0 0 1 8 0v3" strokeLinecap="round" />
           </svg>
         ) : (
-          <div className="flex shrink-0 items-center -space-x-1.5" aria-hidden="true">
-            <div className="h-4 w-4 rounded-full border border-[#111] bg-white" />
-            <div className="h-4 w-4 rounded-full border border-[#111] bg-white" />
-            <div className="h-4 w-4 rounded-full border border-[#111] bg-white" />
-          </div>
+          <AvatarStack people={people ?? []} size="sm" ring="ring-[#111]" />
         )}
       </div>
     </>

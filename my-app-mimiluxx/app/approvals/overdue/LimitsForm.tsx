@@ -83,7 +83,12 @@ export default function LimitsForm({ initial, canEdit }: { initial: ApprovalLimi
         </button>
         <button
           type="button"
-          onClick={() => start(async () => { await runCheckNow(); setMsg({ ok: true, text: "Checked just now." }); })}
+          onClick={() =>
+            start(async () => {
+              const r = await runCheckNow();
+              setMsg(r.ok ? { ok: true, text: r.text } : { ok: false, text: r.error });
+            })
+          }
           className="h-10 rounded-full border border-ink px-5 text-sm font-extrabold hover:bg-neutral-100"
         >
           Run check now
