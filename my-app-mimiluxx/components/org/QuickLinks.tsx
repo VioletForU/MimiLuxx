@@ -36,7 +36,7 @@ export default function QuickLinks({
   }
 
   return (
-    <section className={widget} aria-labelledby="links-title">
+    <section className={widget} aria-labelledby="links-title" data-tour="org-quicklinks">
       <h2 id="links-title" className={widgetTitle}>Quick links</h2>
       {links.length === 0 ? (
         <p className="mt-3 text-sm text-[#6b6b6b]">

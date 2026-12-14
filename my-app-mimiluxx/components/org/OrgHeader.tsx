@@ -26,7 +26,7 @@ export default function OrgHeader({
   const yourRole = role ? orgRoleLabel(role) : isAdmin ? "Admin" : null;
 
   return (
-    <header>
+    <header data-tour="org-header">
       <div
         className="relative h-40 overflow-hidden rounded-[28px] sm:h-56"
         style={
@@ -71,7 +71,7 @@ export default function OrgHeader({
             <Link href={`${base}/settings`} className={`${btnOutline}`}>
               Edit profile
             </Link>
-            <Link href={`${base}/members?invite=1`} className={`${btnAccent}`}>
+            <Link href={`${base}/members?invite=1`} className={`${btnAccent}`} data-tour="org-invite">
               Invite members
             </Link>
           </div>

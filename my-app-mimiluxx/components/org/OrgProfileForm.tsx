@@ -87,7 +87,7 @@ export default function OrgProfileForm({ org }: { org: OrgProfile }) {
   return (
     <form onSubmit={save} className="grid gap-6 lg:grid-cols-5">
       <div className="space-y-6 lg:col-span-3">
-        <section className={widget}>
+        <section className={widget} data-tour="org-settings-basics">
           <h2 className={widgetTitle}>Basics</h2>
           <div className="mt-4 space-y-4">
             <div>
@@ -103,7 +103,7 @@ export default function OrgProfileForm({ org }: { org: OrgProfile }) {
           </div>
         </section>
 
-        <section className={widget}>
+        <section className={widget} data-tour="org-settings-images">
           <h2 className={widgetTitle}>Images</h2>
           <div className="mt-4 grid gap-5 sm:grid-cols-2">
             <div>

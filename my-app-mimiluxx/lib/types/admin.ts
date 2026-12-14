@@ -100,7 +100,7 @@ export type OrgMember = {
   role: UserRole;
   /** Their primary committee (the one they lead, else the first they joined). Derived by the database. */
   committee_id: string | null;
-  /** Every committee they belong to (016_multi_committee_task_scope.sql). */
+  /** Every committee they belong to (017_multi_committee_task_scope.sql). */
   committee_ids: string[];
   /** The committees they lead. */
   head_of: string[];
@@ -120,3 +120,21 @@ export type OrgInvite = {
   created_at: string;
   expires_at: string;
 };
+
+/** What deleting a user would remove or block. Shown in the confirmation dialog. */
+export type UserDeleteImpact = {
+  /** Tasks they own. These are deleted with the account. */
+  tasks: number;
+  /** Proposals they submitted. */
+  proposals: number;
+  /** Files in their task attachments and member folders. */
+  files: number;
+  /** Organizations they belong to. */
+  memberships: number;
+  /** Organizations where they are the current president. Deleting is blocked until someone else is appointed. */
+  presidentOf: string[];
+  /** True when they are the only remaining Admin. */
+  lastAdmin: boolean;
+};
+
+export type UserDeleteImpactResult = { ok: true; impact: UserDeleteImpact } | { ok: false; error: string };

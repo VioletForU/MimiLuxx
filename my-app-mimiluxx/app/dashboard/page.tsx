@@ -8,7 +8,7 @@ import AppSidebar from "@/components/app_navigation/AppSidebar";
 import { AvatarStack, type Person } from "@/components/Avatar";
 import { sortAnnouncements, statusOf, type Announcement } from "@/lib/announcements";
 
-type Props = { searchParams: Promise<{ tab?: string }> };
+type Props = { searchParams: Promise<{ tab?: string; tour?: string }> };
 
 /* ---------- Icons (from public/main_dashboard_page.html) ---------- */
 const ICONS = {
@@ -105,6 +105,33 @@ async function TasksContent({ userId }: { userId: string }) {
 
   return (
     <div className="flex flex-col gap-9">
+      {(!hasOrg || !hasTask) && (
+        <section aria-labelledby="getting-started" className="rounded-3xl bg-[#F6F6F6] p-6">
+          <h2 id="getting-started" className="text-lg font-extrabold tracking-tight text-[#111111]">Getting started</h2>
+          <ol className="mt-4 grid gap-3 md:grid-cols-3">
+            {steps.map((st, i) => (
+              <li key={st.title} className="flex flex-col justify-between rounded-2xl bg-white p-4">
+                <div>
+                  <p className="flex items-center gap-2 text-sm font-extrabold text-[#111111]">
+                    <span
+                      aria-hidden="true"
+                      className={`grid size-6 shrink-0 place-items-center rounded-full text-xs text-white ${st.done ? "bg-green-600" : "bg-[#E5252A]"}`}
+                    >
+                      {st.done ? "✓" : i + 1}
+                    </span>
+                    {st.title}
+                  </p>
+                  <p className="mt-2 text-[13px] leading-relaxed text-[#6b6b6b]">{st.body}</p>
+                </div>
+                <Link href={st.href} className="mt-3 text-[13px] font-bold text-[#111111] underline underline-offset-4 hover:text-[#E5252A]">
+                  {st.cta}
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       {/* QUICK ACCESS */}
       <section>
         <h2 className="mb-5 text-[28px] font-black tracking-tight text-[#262626]">
@@ -112,9 +139,9 @@ async function TasksContent({ userId }: { userId: string }) {
         </h2>
         {quickOrgs.length === 0 ? (
           <p className="rounded-2xl bg-[#F6F6F6] px-5 py-6 text-sm text-[#6b6b6b]">
-            You aren&apos;t in an organization yet.{" "}
+            You aren&apos;t in an organization yet. Ask your president or adviser for an invite link.{" "}
             <Link href="/orgs" className="font-semibold text-[#111111] underline underline-offset-4">
-              Browse organizations
+              View organizations
             </Link>
           </p>
         ) : (
@@ -156,8 +183,8 @@ async function TasksContent({ userId }: { userId: string }) {
         </div>
 
         <div className="relative rounded-2xl bg-white pr-2">
-          <div className="recent-scroll max-h-[290px] overflow-y-auto pr-4">
-            <table className="w-full border-collapse text-left">
+          <div className="recent-scroll max-h-[290px] overflow-auto pr-4">
+            <table className="w-full min-w-[520px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-[#F0F0F0] text-[13px] text-[#7E8288]">
                   <th className="w-[36%] pb-3.5 font-normal">Task</th>
@@ -291,7 +318,7 @@ function currentTime() {
 }
 
 export default async function DashboardPage({ searchParams }: Props) {
-  const { tab } = await searchParams;
+  const { tab, tour } = await searchParams;
   const activeTab = tab === "proposals" ? "proposals" : "tasks";
 
   const supabase = await createClient();
@@ -318,6 +345,9 @@ export default async function DashboardPage({ searchParams }: Props) {
     );
   }
 
+  // New account that hasn't finished onboarding gets the tour; ?tour=1 replays it (Settings > Preferences).
+  const isNew = await needsOnboarding(supabase, user.id);
+
   const { data: profile } = await supabase
     .from("profiles")
     .select("role, full_name, email, avatar_url")
@@ -338,6 +368,7 @@ export default async function DashboardPage({ searchParams }: Props) {
 
   return (
     <div className="min-h-screen bg-[#E8EAEF] py-6">
+      <OnboardingTour auto={isNew} replay={tour === "1"} />
       <div className="mx-auto flex w-full max-w-[1440px] flex-col rounded-none bg-white px-6 pb-14 pt-8 shadow-[0_25px_60px_rgba(0,0,0,0.12)] lg:px-16">
         {/* TOP BAR: centered brand logo with cat mascot */}
         <header className="mb-6 flex w-full items-center justify-center">
@@ -363,6 +394,7 @@ export default async function DashboardPage({ searchParams }: Props) {
           <div className="flex items-center gap-4">
             <form
               action="/search"
+              data-tour="search"
               method="get"
               role="search"
               className="relative flex h-[44px] w-full max-w-[380px] items-center rounded-full border border-[#232323] bg-white px-5 sm:w-[380px]"
@@ -403,6 +435,7 @@ export default async function DashboardPage({ searchParams }: Props) {
             </Link>
             <Link
               href="/tasks/new"
+              data-tour="new-task"
               className="rounded-full bg-[#181818] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#333333] active:scale-95"
             >
               + New Task

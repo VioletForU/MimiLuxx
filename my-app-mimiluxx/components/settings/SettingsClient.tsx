@@ -702,6 +702,24 @@ export default function SettingsClient({ profile }: { profile: SettingsProfile }
                   </div>
                 </form>
               </Section>
+              <div className="mt-6">
+  <Section title="Tutorials" desc="Replay a guided tour any time.">
+    <div className="flex flex-wrap gap-3">
+      <button type="button" className={btnGhost} onClick={() => router.push("/dashboard?tour=1")}>
+        MimiLuxx basics
+      </button>
+      <button type="button" className={btnGhost} onClick={() => router.push("/orgs?tour=orgs")}>
+        Organizations
+      </button>
+      <button type="button" className={btnGhost} onClick={() => router.push("/tasks?tour=ai-tasks")}>
+        AI task drafts
+      </button>
+    </div>
+    <p className="mt-3 text-xs text-ink/60">
+      The organization hub and managing tours are on every organization&apos;s page, under the tabs.
+    </p>
+  </Section>
+</div>
             </div>
           )}
 

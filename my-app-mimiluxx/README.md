@@ -1,3 +1,14 @@
+## Approve & Send, assignment and reminders (US-20)
+
+1. Run `supabase/migrations/024_auto_publish_assign_remind.sql` in the Supabase SQL Editor (after 019/020).
+2. Environment variables on Vercel:
+   - `SUPABASE_SERVICE_ROLE_KEY`, `SMTP_*`, `EMAIL_FROM`: already used for folder emails; the new task emails use the same ones.
+   - `CRON_SECRET`: any long random string. Protects `/api/cron/task-reminders`.
+3. Reminders are triggered hourly by `.github/workflows/task-reminders.yml` (add the `APP_URL` and `CRON_SECRET`
+   repository secrets). Vercel Cron also works: it calls the same URL with the same `Authorization: Bearer` header.
+4. Every email attempt is recorded in `notification_email_log` (status `sent`, `failed`, `skipped`; Admins can read it).
+   A failed email never blocks the in-app notification.
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

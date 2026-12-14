@@ -26,7 +26,7 @@ export default async function NotificationsPage() {
     <PageFrame
       active="notifications"
       title="Notifications"
-      subtitle="Updates about your folders, like a committee lead adding a file for you."
+      subtitle="Updates about your folders and tasks, like a new file or a task assigned to you."
     >
       {error ? (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
